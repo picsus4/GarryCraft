@@ -82,22 +82,19 @@ GarryCraft fuses two games running side by side on the same PC. **Minecraft 26.3
 
 ```mermaid
 flowchart LR
-    subgraph MC["Minecraft Java 26.3"]
-        MOD["Fabric mod<br/>(Java + mixins,<br/>integrated server + client)"]
-    end
-
     subgraph GM["Garry's Mod x86-64 (local game)"]
-        direction TB
-        DLL["C++ module<br/>(shared memory)"]
-        LUA["Lua addon<br/>(camera, terrain, physics,<br/>weapons, NPCs)"]
+        ADDON["Lua addon + C++ module<br/>(camera, terrain, physics,<br/>weapons, NPCs)"]
         COMP["Compositor<br/>(ReShade add-on, D3D9)"]
-        DLL <--> LUA
-        LUA -- "GMod scene<br/>key-color background" --> COMP
+        ADDON -- "GMod scene" --> COMP
     end
 
-    MOD -- "camera pose, keys, terrain,<br/>mobs, light, health, events" --> DLL
-    DLL -- "props, vehicles, explosions,<br/>damage, GMod lights" --> MOD
-    MOD -- "every frame:<br/>world image, depth, HUD" --> COMP
+    subgraph MC["Minecraft Java 26.3"]
+        MOD["Fabric mod<br/>(integrated server + client)"]
+    end
+
+    MOD -- "camera pose, keys, terrain,<br/>mobs, light, health, events" --> ADDON
+    ADDON -- "props, vehicles, explosions,<br/>damage, GMod lights" --> MOD
+    MOD -- "world image, depth, HUD" --> COMP
 ```
 
 <sub>Two shared-memory channels connect the games: <code>Local\GarryCraftLink1</code> for game data and <code>Local\GarryCraftFrame3</code> for the Minecraft frame.</sub>
