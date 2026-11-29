@@ -7,9 +7,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.server.MinecraftServer;
 
 /**
- * Étape 20 : le nom du monde ouvert (et sa dimension), écrit dans garrysmod/data/garrycraft/
- * world.txt. GMod s'en sert pour sauvegarder les constructions de chaque monde et les remettre en
- * place à la partie suivante.
+ * Step 20: the name of the open world (and its dimension), written to garrysmod/data/garrycraft/
+ * world.txt. GMod used it to save the builds of each world and restore them
+ * in the next game.
  */
 public final class WorldLink {
   private static Path file;
@@ -37,7 +37,7 @@ public final class WorldLink {
       Files.writeString(file, world + "\n", StandardCharsets.UTF_8);
       written = world;
     } catch (Exception e) {
-      // réessayé à la seconde suivante
+      // retried on the next second
     }
   }
 }

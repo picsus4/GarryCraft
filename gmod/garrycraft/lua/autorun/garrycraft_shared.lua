@@ -1,16 +1,16 @@
--- GarryCraft, code commun au client et au serveur de Garry's Mod.
--- Conversion des coordonnées Minecraft -> Source et lecture du terrain envoyé par Minecraft.
+-- GarryCraft, code shared by the Garry's Mod client and server.
+-- Minecraft -> Source coordinate conversion and reading of the terrain sent by Minecraft.
 
 AddCSLuaFile()
 
 GarryCraft = GarryCraft or {}
 local GC = GarryCraft
 
-GC.SCALE = 40 -- unités Source par bloc (un joueur fait 72 unités et 1,8 bloc)
+GC.SCALE = 40 -- Source units per block (a player is 72 units and 1.8 blocks tall)
 
--- Canal direct en mémoire partagée avec Minecraft (module binaire gmcl/gmsv_garrycraft_win64.dll,
--- dans garrysmod/lua/bin). Chaque ancien fichier de garrysmod/data/garrycraft a son emplacement ;
--- sans le module, ou si Minecraft ne bat plus, on lit et écrit les fichiers comme avant.
+-- Direct shared memory channel with Minecraft (gmcl/gmsv_garrycraft_win64.dll binary module,
+-- in garrysmod/lua/bin). Each former file of garrysmod/data/garrycraft has its slot;
+-- without the module, or if Minecraft stops beating, we read and write the files as before.
 GC.LINK_SLOTS = {
     ["pose.txt"] = 0, ["pose_frame.txt"] = 1, ["render_seq.txt"] = 2, ["screen.txt"] = 3,
     ["terrain.txt"] = 4, ["light.txt"] = 5, ["events.txt"] = 6, ["mc_events.txt"] = 7,
@@ -19,10 +19,10 @@ GC.LINK_SLOTS = {
 }
 if not GarryCraftLink and util.IsBinaryModuleInstalled and util.IsBinaryModuleInstalled("garrycraft") then
     local ok, err = pcall(require, "garrycraft")
-    if not ok then print("[GarryCraft] Module mémoire non chargé : " .. tostring(err)) end
+    if not ok then print("[GarryCraft] Memory module not loaded: " .. tostring(err)) end
 end
 local Link = GarryCraftLink
-print("[GarryCraft] Canal mémoire avec Minecraft : " .. (Link and "module chargé" or "absent, fichiers texte"))
+print("[GarryCraft] Memory channel with Minecraft: " .. (Link and "module loaded" or "missing, text files"))
 
 local function linkSlot(path)
     if not Link then return nil end
@@ -30,12 +30,12 @@ local function linkSlot(path)
     return name and GC.LINK_SLOTS[name]
 end
 
--- Minecraft est-il branché sur la mémoire (battement de moins de 1,5 s) ?
+-- Is Minecraft connected to the memory (heartbeat less than 1.5 s old)?
 function GC.LinkActive()
     return Link ~= nil and Link.PeerAlive()
 end
 
--- Contenu écrit par Minecraft : la mémoire si possible, sinon le fichier.
+-- Content written by Minecraft: from memory if possible, otherwise from the file.
 function GC.ReadData(path)
     local i = linkSlot(path)
     if i and Link.PeerAlive() then
@@ -46,8 +46,8 @@ function GC.ReadData(path)
 end
 
 local linkWritten = {}
--- Écrit pour Minecraft : la mémoire et le fichier (secours). render_seq.txt n'est lu que par le
--- compositeur, dans ce même processus : la mémoire suffit quand le module est là.
+-- Written for Minecraft: memory and file (fallback). render_seq.txt is only read by the
+-- compositor, in this same process: memory is enough when the module is there.
 function GC.WriteData(path, s)
     local i = linkSlot(path)
     if i then
@@ -57,8 +57,8 @@ function GC.WriteData(path, s)
     file.Write(path, s)
 end
 
--- Ajoute à la fin (files d'événements). Si la mémoire n'a pas pu suivre, elle est vidée et
--- Minecraft relit le fichier.
+-- Appends at the end (event queues). If the memory could not keep up, it is emptied and
+-- Minecraft rereads the file.
 function GC.AppendData(path, s)
     local i = linkSlot(path)
     if i and linkWritten[i] then
@@ -74,15 +74,15 @@ if Link then
     hook.Add("Think", "GarryCraft_LinkBeat", function() Link.Beat() end)
 end
 
--- Numéro de séquence d'un emplacement (change à chaque écriture) ; nil sans canal mémoire.
+-- Sequence number of a slot (changes on every write); nil without a memory channel.
 function GC.LinkSeq(path)
     local i = linkSlot(path)
     if i and Link.PeerAlive() then return Link.Seq(i) end
     return nil
 end
 
--- Rythme des échanges : à chaque tick avec le canal mémoire (lire ne coûte presque rien),
--- sinon toutes les « interval » secondes comme avec les fichiers.
+-- Exchange rate: every tick with the memory channel (reading costs almost nothing),
+-- otherwise every "interval" seconds as with the files.
 local throttleNext = {}
 function GC.Throttle(key, interval)
     if GC.LinkActive() then return true end
@@ -92,22 +92,22 @@ function GC.Throttle(key, interval)
     return true
 end
 
--- Point de la map GMod où se trouve l'origine Minecraft (bloc de départ de la session).
--- Choisi par le serveur, en l'air au-dessus du sol de la map, puis partagé avec le client.
+-- Point of the GMod map where the Minecraft origin is (starting block of the session).
+-- Chosen by the server, in the air above the map floor, then shared with the client.
 function GC.Base()
     if not GetGlobalBool("garrycraft_ready", false) then return nil end
     return GetGlobalVector("garrycraft_base")
 end
 
--- Minecraft : X est, Y haut, Z sud. Source : X avant, Y gauche, Z haut.
--- (x, y, z) Minecraft -> (x, -z, y) Source, à l'échelle, par rapport à l'origine.
+-- Minecraft: X east, Y up, Z south. Source: X forward, Y left, Z up.
+-- Minecraft (x, y, z) -> Source (x, -z, y), scaled, relative to the origin.
 function GC.ToSource(base, x, y, z, ox, oy, oz)
     local s = GC.SCALE
     return Vector(base.x + (x - ox) * s, base.y - (z - oz) * s, base.z + (y - oy) * s)
 end
 
--- Lit garrysmod/data/garrycraft/terrain.txt (écrit par le mod Minecraft).
--- Renvoie nil si le fichier est absent ou incomplet.
+-- Reads garrysmod/data/garrycraft/terrain.txt (written by the Minecraft mod).
+-- Returns nil if the file is missing or incomplete.
 function GC.ReadTerrain()
     local s = GC.ReadData("garrycraft/terrain.txt")
     if not s then return nil end
@@ -124,8 +124,8 @@ function GC.ReadTerrain()
         minX = n[6], minY = n[7], minZ = n[8], sx = n[9], sy = n[10], sz = n[11] }
     t.data = string.sub(s, nl + 1, nl + t.sx * t.sy * t.sz)
     if #t.data ~= t.sx * t.sy * t.sz then return nil end
-    -- Formes des blocs partiels (barrières, dalles, escaliers, portes...) : « index x0 y0 z0 x1 y1 z1 »
-    -- en seizièmes de bloc, boîtes séparées par « ; ». Index Minecraft : 0 = première case.
+    -- Shapes of partial blocks (fences, slabs, stairs, doors...): "index x0 y0 z0 x1 y1 z1"
+    -- in sixteenths of a block, boxes separated by ";". Minecraft index: 0 = first cell.
     t.shapes = {}
     local rest = string.sub(s, nl + t.sx * t.sy * t.sz + 2)
     for line in string.gmatch(rest, "[^\n]+") do
@@ -143,8 +143,8 @@ function GC.ReadTerrain()
     return t
 end
 
--- Terrain lointain (FarTerrainLink de Minecraft) : une hauteur de sol par colonne, jusqu'à 160
--- blocs autour du joueur, hors de la zone détaillée. Renvoie nil si absent ou incomplet.
+-- Far terrain (Minecraft FarTerrainLink): one ground height per column, up to 160
+-- blocks around the player, outside the detailed zone. Returns nil if missing or incomplete.
 function GC.ReadFarTerrain()
     local s = GC.ReadData("garrycraft/terrain_far.txt")
     if not s then return nil end
@@ -163,13 +163,13 @@ function GC.ReadFarTerrain()
     return f
 end
 
--- Colonne (x, z) Minecraft du terrain lointain : hauteur du dessus du sol (bloc où l'on se pose)
--- et nature (49 sol, 50 eau, 51 lave), ou nil si inconnue. L'eau et la lave n'arrêtent pas les
--- objets à leur surface : ils s'enfoncent un peu (on ne connaît pas le fond).
+-- Minecraft (x, z) column of the far terrain: height of the top of the ground (block you stand on)
+-- and kind (49 ground, 50 water, 51 lava), or nil if unknown. Water and lava do not stop
+-- objects at their surface: they sink a little (the bottom is unknown).
 function GC.FarColumn(f, x, z)
     if not f then return nil end
-    -- Colonnes déjà couvertes par la zone détaillée (bloc par bloc, avec la vraie forme des
-    -- barrières...) : le terrain lointain s'efface, sinon il y mettait un mur plein.
+    -- Columns already covered by the detailed zone (block by block, with the real shape of
+    -- fences...): the far terrain steps aside, otherwise it would put a solid wall there.
     local ex = f.exclude
     if ex and x >= ex[1] and x < ex[3] and z >= ex[2] and z < ex[4] then return nil end
     local ix, iz = x - f.minX, z - f.minZ
@@ -184,8 +184,8 @@ function GC.FarColumn(f, x, z)
     return top, kind
 end
 
--- Morceau de 16 x 16 colonnes du terrain lointain (aligné sur les chunks Minecraft) :
--- { x0, z0, grid[lx + lz * 16] = hauteur ou nil, minTop }, et sa signature (nil si vide).
+-- 16 x 16 column chunk of the far terrain (aligned on Minecraft chunks):
+-- { x0, z0, grid[lx + lz * 16] = height or nil, minTop }, and its signature (nil if empty).
 GC.FAR_CHUNK = 16
 function GC.FarChunk(f, cx, cz)
     local C = GC.FAR_CHUNK
@@ -203,7 +203,7 @@ function GC.FarChunk(f, cx, cz)
     return { x0 = x0, z0 = z0, grid = grid, minTop = minTop }, table.concat(parts, ",")
 end
 
--- Colonnes de même hauteur regroupées en rectangles {x1, z1, x2, z2, top} (blocs, max exclu).
+-- Columns of the same height grouped into rectangles {x1, z1, x2, z2, top} (blocks, max excluded).
 function GC.FarChunkRects(chunk)
     local C, grid, used, rects = GC.FAR_CHUNK, chunk.grid, {}, {}
     for lz = 0, C - 1 do
@@ -235,10 +235,10 @@ function GC.FarChunkRects(chunk)
     return rects
 end
 
--- Triangles (positions monde Source, 3 par triangle) de toutes les faces de blocs solides
--- qui touchent de l'air. Les faces au bord de la zone envoyée sont omises.
--- (x0, z0, x1, z1) : facultatif, seulement les colonnes de cette plage (cases, max exclu) ; les
--- voisines hors plage comptent quand même pour savoir si une face touche l'air.
+-- Triangles (Source world positions, 3 per triangle) of every solid block face
+-- that touches air. Faces on the edge of the sent zone are skipped.
+-- (x0, z0, x1, z1): optional, only the columns in that range (cells, max excluded); the
+-- neighbors outside the range still count to know whether a face touches air.
 function GC.TerrainTriangles(t, base, x0, z0, x1, z1)
     local sx, sy, sz, data = t.sx, t.sy, t.sz, t.data
     local byte = string.byte
@@ -278,7 +278,7 @@ function GC.TerrainTriangles(t, base, x0, z0, x1, z1)
             for x = x0, x1 - 1 do
                 local sh = shapes[1 + x + z * sx + y * sx * sz]
                 if sh then
-                    -- Bloc partiel : sa vraie forme (poteaux et traverses d'une barrière...).
+                    -- Partial block: its real shape (posts and rails of a fence...).
                     for _, b in ipairs(sh.boxes) do box(t.minX + x, t.minY + y, t.minZ + z, b) end
                 end
                 if solid(x, y, z) then
@@ -314,9 +314,9 @@ function GC.TerrainTriangles(t, base, x0, z0, x1, z1)
     return tris
 end
 
--- Blocs solides regroupés en grandes boîtes (fusion gloutonne) : un sol plat de 33 x 33 blocs
--- devient une seule boîte. Chaque boîte = {minX, minY, minZ, maxX, maxY, maxZ} en blocs
--- Minecraft (max exclu). Le moteur physique de GMod gère bien mieux des boîtes que des triangles.
+-- Solid blocks merged into large boxes (greedy meshing): a flat 33 x 33 block floor
+-- becomes a single box. Each box = {minX, minY, minZ, maxX, maxY, maxZ} in Minecraft
+-- blocks (max excluded). The GMod physics engine handles boxes much better than triangles.
 function GC.TerrainBoxes(t)
     local sx, sy, sz, data = t.sx, t.sy, t.sz, t.data
     local byte = string.byte
@@ -325,7 +325,7 @@ function GC.TerrainBoxes(t)
     local function free(x, y, z)
         local i = index(x, y, z)
         local c = byte(data, i)
-        return (c == 49 or c == 53) and not used[i] -- '1' plein, '5' partiel : collision pour les deux
+        return (c == 49 or c == 53) and not used[i] -- '1' full, '5' partial: collision for both
     end
 
     local boxes = {}
@@ -333,10 +333,10 @@ function GC.TerrainBoxes(t)
         for z = 0, sz - 1 do
             for x = 0, sx - 1 do
                 if free(x, y, z) then
-                    -- 1) étendre en X
+                    -- 1) extend along X
                     local x2 = x
                     while x2 + 1 < sx and free(x2 + 1, y, z) do x2 = x2 + 1 end
-                    -- 2) étendre en Z tant que toute la rangée est libre
+                    -- 2) extend along Z while the whole row is free
                     local z2 = z
                     while z2 + 1 < sz do
                         local ok = true
@@ -346,7 +346,7 @@ function GC.TerrainBoxes(t)
                         if not ok then break end
                         z2 = z2 + 1
                     end
-                    -- 3) étendre en Y tant que toute la couche est libre
+                    -- 3) extend along Y while the whole layer is free
                     local y2 = y
                     while y2 + 1 < sy do
                         local ok = true
@@ -373,14 +373,14 @@ function GC.TerrainBoxes(t)
     return boxes
 end
 
--- Inverse de ToSource : point Source -> coordonnées Minecraft (nombres à virgule).
+-- Inverse of ToSource: Source point -> Minecraft coordinates (floating point).
 function GC.ToMinecraft(base, v, ox, oy, oz)
     local s = GC.SCALE
     return ox + (v.x - base.x) / s, oy + (v.z - base.z) / s, oz - (v.y - base.y) / s
 end
 
--- Contenu du bloc Minecraft où se trouve un point Source, d'après le terrain reçu :
--- 49 '1' solide, 50 '2' eau, 51 '3' lave, 52 '4' feu, 48 '0' air (ou hors de la zone connue).
+-- Content of the Minecraft block containing a Source point, from the received terrain:
+-- 49 '1' solid, 50 '2' water, 51 '3' lava, 52 '4' fire, 48 '0' air (or outside the known zone).
 function GC.TerrainCode(t, base, pos)
     if not t or not base then return 48 end
     local x, y, z = GC.ToMinecraft(base, pos, t.ox, t.oy, t.oz)
@@ -389,11 +389,11 @@ function GC.TerrainCode(t, base, pos)
     return string.byte(t.data, 1 + ix + iz * t.sx + iy * t.sx * t.sz) or 48
 end
 
--- Compatibilité avec les addons du Workshop : pour eux, le terrain Minecraft EST le monde.
--- Les addons testent souvent « tr.HitWorld » (outils, grappins, pas, impacts, placement...) ou
--- tracent en « brush only » (le sol de la map seulement) : le terrain, une entité invisible,
--- passait alors inaperçu. Toutes les traces Lua (dont ply:GetEyeTrace) le rapportent désormais
--- comme le monde. GarryCraft lui-même utilise les traces brutes (GC.RawTraceLine/Hull).
+-- Workshop addon compatibility: for them, the Minecraft terrain IS the world.
+-- Addons often test "tr.HitWorld" (tools, grappling hooks, footsteps, impacts, placement...) or
+-- trace "brush only" (the map floor only): the terrain, an invisible entity,
+-- went unnoticed. All Lua traces (including ply:GetEyeTrace) now report it
+-- as the world. GarryCraft itself uses the raw traces (GC.RawTraceLine/Hull).
 GC.RawTraceLine = GC.RawTraceLine or util.TraceLine
 GC.RawTraceHull = GC.RawTraceHull or util.TraceHull
 local BRUSH_ONLY = {
@@ -403,8 +403,8 @@ local BRUSH_ONLY = {
 local function isTerrain(e)
     return IsValid(e) and e:GetClass() == "garrycraft_terrain"
 end
--- Texture de « monde » pour les blocs : beaucoup d'addons (pistolet à portails, décalques,
--- grappins...) refusent une surface « **studio** » (celle d'un objet).
+-- "World" texture for blocks: many addons (portal gun, decals,
+-- grappling hooks...) refuse a "**studio**" surface (that of an object).
 local BLOCK_TEXTURE = "MINECRAFT/BLOCK"
 local function asWorld(tr)
     tr.Entity = game.GetWorld()
@@ -416,8 +416,8 @@ local function asWorld(tr)
     if tr.MatType == nil or tr.MatType == 0 then tr.MatType = MAT_CONCRETE end
 end
 
--- Pour les addons, l'entité du terrain EST le monde (projectiles qui touchent un bloc, tests
--- « ent:IsWorld() » dans PhysicsCollide / Touch...).
+-- For addons, the terrain entity IS the world (projectiles hitting a block,
+-- "ent:IsWorld()" tests in PhysicsCollide / Touch...).
 do
     local meta = FindMetaTable("Entity")
     if meta and not GC.RawIsWorld then
@@ -428,10 +428,10 @@ do
         end
     end
 end
--- Côté client, le terrain n'a pas de collision (elle n'existe que sur le serveur) : les effets des
--- addons (étincelles, douilles, traces au sol, impacts...) traversaient les blocs. On lance donc
--- le rayon dans la grille de blocs reçue de Minecraft (pas à pas, case par case) et on garde le
--- point le plus proche entre ce rayon et la trace du moteur.
+-- Client side, the terrain has no collision (it only exists on the server): addon
+-- effects (sparks, shells, ground marks, impacts...) went through blocks. So we cast
+-- the ray through the block grid received from Minecraft (step by step, cell by cell) and keep the
+-- closest point between that ray and the engine trace.
 local function voxelHit(startPos, endPos)
     local t, base = GC.ClientTerrain, GC.Base and GC.Base()
     if not t or not base then return nil end
@@ -441,7 +441,7 @@ local function voxelHit(startPos, endPos)
     local dx, dy, dz = x1 - x0, y1 - y0, z1 - z0
     local len = math.sqrt(dx * dx + dy * dy + dz * dz)
     if len < 1e-6 then return nil end
-    -- Entrée dans la zone (si le départ est dehors) : on coupe le rayon sur la boîte de la zone.
+    -- Entering the zone (if the start is outside): we clip the ray to the zone box.
     local tmin, tmax = 0, 1
     local function clip(p, d, lo, hi)
         if math.abs(d) < 1e-9 then return p >= lo and p <= hi end
@@ -467,13 +467,13 @@ local function voxelHit(startPos, endPos)
     local tZ, dZ = first(pz, iz, dz, stepZ)
     local nx, ny, nz = 0, 0, 0
     local cur = f
-    local startInside = tmin <= 0 -- un rayon qui part de l'intérieur d'un bloc ne s'y arrête pas
+    local startInside = tmin <= 0 -- a ray starting inside a block does not stop there
     for step = 1, 256 do
         local cx, cy, cz = ix - t.minX, iy - t.minY, iz - t.minZ
         if cx < 0 or cy < 0 or cz < 0 or cx >= sx or cy >= sy or cz >= sz then return nil end
         if byte(data, 1 + cx + cz * sx + cy * sx * sz) == 49 and not (startInside and step == 1) then
             if cur > tmax then return nil end
-            return cur, Vector(nx, -nz, ny) -- normale Minecraft (x, y, z) -> Source (x, -z, y)
+            return cur, Vector(nx, -nz, ny) -- Minecraft normal (x, y, z) -> Source (x, -z, y)
         end
         if tX < tY and tX < tZ then
             cur, ix, tX, nx, ny, nz = tX, ix + stepX, tX + dX, -stepX, 0, 0
@@ -505,7 +505,7 @@ local function compatTrace(raw, hull)
         if isTerrain(tr.Entity) then
             asWorld(tr)
         elseif SERVER and GC.TerrainPresent and t.mask and BRUSH_ONLY[t.mask] and not t.ignoreworld then
-            -- Trace « monde seulement » : on cherche aussi le terrain Minecraft, et le plus proche gagne.
+            -- "World only" trace: we also look for the Minecraft terrain, and the closest one wins.
             local t2 = { start = t.start, endpos = t.endpos, mask = MASK_SOLID, ignoreworld = true,
                 filter = isTerrain }
             if hull then t2.mins, t2.maxs = t.mins, t.maxs end
@@ -521,10 +521,10 @@ end
 util.TraceLine = compatTrace(GC.RawTraceLine, false)
 util.TraceHull = compatTrace(GC.RawTraceHull, true)
 
--- Tool Gun sur un bloc Minecraft : le terrain est remplacé par le « monde » de GMod, un point
--- d'ancrage fixe (le terrain est reconstruit 4 fois par seconde : une liaison avec lui serait
--- coupée aussitôt). Cordes, soudures, propulseurs, roues... s'accrochent ainsi aux blocs.
--- (Côté serveur, une liaison dont le bloc d'ancrage est cassé est retirée : garrycraft_world.lua.)
+-- Tool Gun on a Minecraft block: the terrain is replaced by the GMod "world", a fixed
+-- anchor point (the terrain is rebuilt 4 times per second: a constraint to it would be
+-- cut right away). Ropes, welds, thrusters, wheels... thus attach to blocks.
+-- (Server side, a constraint whose anchor block is broken is removed: garrycraft_world.lua.)
 hook.Add("CanTool", "GarryCraft_ToolOnBlocks", function(ply, tr, toolname)
     if tr and IsValid(tr.Entity) and tr.Entity:GetClass() == "garrycraft_terrain" then
         tr.Entity = game.GetWorld()
@@ -535,10 +535,10 @@ hook.Add("CanTool", "GarryCraft_ToolOnBlocks", function(ply, tr, toolname)
 end)
 
 
--- « Mode corps GMod » : certaines armes d'addons pilotent tout le corps du joueur (déplacements,
--- animations, caméra à l'épaule : Metal Gear Solid V...). Avec elles en main, c'est le joueur GMod
--- qui marche (vraie physique de GMod sur le terrain Minecraft) et le joueur Minecraft le suit,
--- comme au volant d'un véhicule ; la caméra de Minecraft prend celle de l'addon.
+-- "GMod body mode": some addon weapons drive the whole player body (movement,
+-- animations, over-the-shoulder camera: Metal Gear Solid V...). With them in hand, the GMod player
+-- walks (real GMod physics on the Minecraft terrain) and the Minecraft player follows it,
+-- as when driving a vehicle; the Minecraft camera takes the addon's.
 GC.BODY_WEAPONS = GC.BODY_WEAPONS or {}
 function GC.BodyMode(ply)
     if not IsValid(ply) or not ply:IsPlayer() or not ply:Alive() or ply:InVehicle() then return false end

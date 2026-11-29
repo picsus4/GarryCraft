@@ -6,17 +6,17 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
- * Vie synchronisée entre Minecraft et GMod (20 points = 100 dans GMod), dans les deux modes.
+ * Health synced between Minecraft and GMod (20 points = 100 in GMod), in both modes.
  *
  * <ul>
- *   <li>La vie du joueur Minecraft change ici (dégât en mode Minecraft, soin naturel, nourriture,
- *       potion, mort, réapparition) : « HP » part vers GMod, qui règle la vie de son joueur.
- *   <li>La vie du joueur GMod change là-bas (dégâts en mode armes, mort, réapparition) : GMod
- *       envoie « HS », appliqué ici par {@link #fromGmod}. Le joueur Minecraft ne meurt pas de la
- *       mort GMod (il garde au moins un demi-cœur), GMod a son propre écran de mort.
+ *   <li>The Minecraft player's health changes here (damage in Minecraft mode, natural healing, food,
+ *       potion, death, respawn): "HP" goes to GMod, which sets its player's health.
+ *   <li>The GMod player's health changes there (damage in weapons mode, death, respawn): GMod
+ *       sends "HS", applied here by {@link #fromGmod}. The Minecraft player does not die from the
+ *       GMod death (it keeps at least half a heart), GMod has its own death screen.
  * </ul>
  *
- * Chaque côté retient la valeur qu'il vient de recevoir pour ne pas la renvoyer (pas d'écho).
+ * Each side remembers the value it just received so as not to send it back (no echo).
  */
 public final class HealthSync {
   private static float lastSeen = -1, lastApplied = -1;
@@ -24,18 +24,18 @@ public final class HealthSync {
 
   private HealthSync() {}
 
-  /** Sur le thread du serveur, 20 fois par seconde. */
+  /** On the server thread, 20 times per second. */
   static void check(MinecraftServer server, UUID playerId) {
     ServerPlayer p = server.getPlayerList().getPlayer(playerId);
     if (p == null) return;
-    // Mode créatif ou spectateur : le joueur GMod devient invulnérable et invisible pour les PNJ.
+    // Creative or spectator mode: the GMod player becomes invulnerable and invisible to NPCs.
     boolean creative = p.isCreative() || p.isSpectator();
     if (lastCreative == null || creative != lastCreative) {
       lastCreative = creative;
       EventLink.sendToGmod(creative ? "GM 1" : "GM 0");
     }
-    // Mode armes (X) : on vit selon les règles de GMod, sans faim. Avant, la faim baissait sans
-    // qu'on puisse manger (clic droit pris par les armes, barre cachée) et bloquait la course (Ctrl).
+    // Weapons mode (X): we live by GMod's rules, without hunger. Before, hunger dropped without
+    // any way to eat (right click taken by the weapons, bar hidden) and blocked sprinting (Ctrl).
     if (Physgun.mode && !creative && p.getFoodData().getFoodLevel() < 20) {
       p.getFoodData().setFoodLevel(20);
       p.getFoodData().setSaturation(5.0F);
@@ -43,12 +43,12 @@ public final class HealthSync {
     float h = p.getHealth();
     if (Math.abs(h - lastSeen) < 0.01f) return;
     lastSeen = h;
-    if (Math.abs(h - lastApplied) < 0.01f) return; // c'est nous qui venons de la régler
+    if (Math.abs(h - lastApplied) < 0.01f) return; // we are the ones who just set it
     lastApplied = -1;
     EventLink.sendToGmod(String.format(Locale.ROOT, "HP %.2f", h));
   }
 
-  /** Événement « HS » de GMod : vie GMod (sur 100) → vie Minecraft. */
+  /** GMod "HS" event: GMod health (out of 100) -> Minecraft health. */
   static void fromGmod(MinecraftServer server, UUID playerId, double gmodHealth) {
     ServerPlayer p = server.getPlayerList().getPlayer(playerId);
     if (p == null || !p.isAlive()) return;

@@ -1,3 +1,3 @@
--- GarryCraft : la sauvegarde automatique des constructions par monde Minecraft a été retirée
--- (étape 30, à la demande). En changeant de monde, les objets GMod sont simplement retirés
--- (garrycraft_server.lua). Les anciennes sauvegardes restent dans garrysmod/data/garrycraft/saves.
+-- GarryCraft: the automatic save of builds per Minecraft world was removed
+-- (step 30, on request). When changing worlds, the GMod objects are simply removed
+-- (garrycraft_server.lua). Old saves stay in garrysmod/data/garrycraft/saves.

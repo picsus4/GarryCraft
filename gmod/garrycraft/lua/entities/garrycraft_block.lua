@@ -1,16 +1,16 @@
--- GarryCraft : un bloc Minecraft détaché du monde (au Physgun ou au Gravity Gun). C'est un vrai
--- cube physique de GMod, de la taille d'un bloc, dessiné avec la texture du bloc d'origine (copiée
--- par le mod Minecraft dans data/garrycraft/blocks/). Au repos, il redevient un bloc Minecraft
+-- GarryCraft: a Minecraft block detached from the world (with the Physgun or the Gravity Gun). It is a real
+-- GMod physics cube, the size of a block, drawn with the texture of the original block (copied
+-- by the Minecraft mod into data/garrycraft/blocks/). At rest, it becomes a Minecraft block again
 -- (garrycraft_world.lua).
 
 AddCSLuaFile()
 
 ENT.Type = "anim"
 ENT.Base = "base_anim"
-ENT.PrintName = "Bloc Minecraft"
+ENT.PrintName = "Minecraft block"
 ENT.Spawnable = false
 
-local HALF = 20 -- demi-bloc : 40 unités Source par bloc
+local HALF = 20 -- half a block: 40 Source units per block
 local MINS, MAXS = Vector(-HALF, -HALF, -HALF), Vector(HALF, HALF, HALF)
 
 function ENT:SetupDataTables()
@@ -34,14 +34,14 @@ function ENT:Initialize()
     if CLIENT then self:SetRenderBounds(MINS, MAXS) end
 end
 
--- Le nom du bloc suit l'entité dans le duplicateur (sauvegarde des constructions).
+-- The block name follows the entity in the duplicator (saved builds).
 function ENT:OnEntityCopyTableFinish(data)
     data.BlockName = self:GetBlockName()
 end
 
 if CLIENT then
-    -- Textures copiées par le mod : nom_side, nom_top, nom_bottom (sans « smooth » : pixels nets,
-    -- « nocull » : les faces se voient quel que soit le sens de leurs coins).
+    -- Textures copied by the mod: name_side, name_top, name_bottom (without "smooth": sharp pixels,
+    -- "nocull": faces are visible whatever the winding of their corners).
     local materials = {}
     local function texture(file)
         local m = materials[file]
@@ -58,8 +58,8 @@ if CLIENT then
             or texture("stone_side") or texture("stone")
     end
 
-    -- Couleur de l'herbe et des feuilles (Minecraft colore ces textures grises selon le biome ;
-    -- ici, la teinte des plaines).
+    -- Grass and leaf color (Minecraft tints these gray textures depending on the biome;
+    -- here, the plains tint).
     local GRASS = Vector(0.57, 0.74, 0.35)
     local function tint(name, part)
         if name:find("leaves", 1, true) then return GRASS end
@@ -67,8 +67,8 @@ if CLIENT then
         return nil
     end
 
-    -- Faces du cube en coordonnées locales : 4 coins (haut-gauche, haut-droit, bas-droit,
-    -- bas-gauche), pour que l'image des côtés soit à l'endroit (le haut de la texture en haut).
+    -- Cube faces in local coordinates: 4 corners (top-left, top-right, bottom-right,
+    -- bottom-left), so that the side image is upright (top of the texture at the top).
     local H = HALF
     local FACES = {
         { "side", { Vector(H, -H, H), Vector(H, H, H), Vector(H, H, -H), Vector(H, -H, -H) } },
@@ -82,7 +82,7 @@ if CLIENT then
 
     function ENT:Draw()
         local name = self:GetBlockName() ~= "" and self:GetBlockName() or "stone"
-        -- Même lumière que les blocs autour (jour, nuit, torches).
+        -- Same light as the blocks around (day, night, torches).
         local light = 1
         if GarryCraft and GarryCraft.LightColorAt then
             local c = GarryCraft.LightColorAt(self:GetPos())

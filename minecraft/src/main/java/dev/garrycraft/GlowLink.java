@@ -8,20 +8,20 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LightBlock;
 
 /**
- * Les lumières de GMod éclairent Minecraft : lampes et lumières du Tool Gun, lampe torche,
- * objets et PNJ en feu, lumières dynamiques des addons... GMod envoie leurs positions
- * (« LS x y z niveau ... ») ; on pose à ces endroits des blocs de lumière invisibles de
- * Minecraft (minecraft:light), seulement dans l'air, et on les retire quand la lumière bouge ou
- * s'éteint. Minecraft calcule alors lui-même l'éclairage du terrain, et sa grille de lumière
- * renvoyée à GMod éclaire aussi les objets GMod autour.
+ * GMod lights light up Minecraft: Tool Gun lamps and lights, flashlight,
+ * burning objects and NPCs, addon dynamic lights... GMod sends their positions
+ * ("LS x y z level ..."); we place invisible Minecraft light blocks at those spots
+ * (minecraft:light), only in the air, and remove them when the light moves or
+ * goes out. Minecraft then computes the terrain lighting itself, and its light grid
+ * sent back to GMod also lights the GMod objects around.
  */
 public final class GlowLink {
-  private static final Map<Long, Integer> placed = new HashMap<>(); // case -> niveau posé
+  private static final Map<Long, Integer> placed = new HashMap<>(); // cell -> placed level
   private static long lastUpdate;
 
   private GlowLink() {}
 
-  /** Événement « LS » (thread du serveur). */
+  /** "LS" event (server thread). */
   static void apply(ServerLevel level, String[] f) {
     lastUpdate = System.currentTimeMillis();
     Map<Long, Integer> wanted = new HashMap<>();
@@ -34,10 +34,10 @@ public final class GlowLink {
         long key = BlockPos.asLong(x, y, z);
         wanted.merge(key, lvl, Math::max);
       } catch (NumberFormatException ignored) {
-        // lumière illisible : ignorée
+        // unreadable light: ignored
       }
     }
-    // Retirer ce qui n'est plus voulu (ou dont le niveau change).
+    // Remove what is no longer wanted (or whose level changes).
     var it = placed.entrySet().iterator();
     while (it.hasNext()) {
       var e = it.next();
@@ -47,7 +47,7 @@ public final class GlowLink {
         it.remove();
       }
     }
-    // Poser les nouvelles, seulement dans l'air (jamais à la place d'un vrai bloc).
+    // Place the new ones, only in the air (never in place of a real block).
     for (var e : wanted.entrySet()) {
       if (placed.containsKey(e.getKey())) continue;
       BlockPos pos = BlockPos.of(e.getKey());
@@ -57,7 +57,7 @@ public final class GlowLink {
     }
   }
 
-  /** GMod ne donne plus de nouvelles (fermé) : on éteint tout. Thread du serveur. */
+  /** GMod stops sending news (closed): everything is turned off. Server thread. */
   static void checkTimeout(ServerLevel level) {
     if (placed.isEmpty() || System.currentTimeMillis() - lastUpdate < 3000) return;
     clear(level);

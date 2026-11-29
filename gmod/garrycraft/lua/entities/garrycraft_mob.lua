@@ -1,6 +1,6 @@
--- GarryCraft : un mob Minecraft dans GMod. Boîte invisible à sa place exacte (mise à jour 20 fois
--- par seconde depuis mobs.txt) : les objets rebondissent dessus, les véhicules le percutent, et
--- c'est un NextBot, donc les PNJ de GMod peuvent le viser et le combattre.
+-- GarryCraft: a Minecraft mob in GMod. Invisible box at its exact position (updated 20 times
+-- per second from mobs.txt): objects bounce off it, vehicles hit it, and
+-- it is a NextBot, so GMod NPCs can target it and fight it.
 
 AddCSLuaFile()
 
@@ -8,7 +8,7 @@ ENT.Base = "base_nextbot"
 ENT.Type = "nextbot"
 ENT.Spawnable = false
 ENT.AdminOnly = true
-ENT.PrintName = "Mob Minecraft"
+ENT.PrintName = "Minecraft Mob"
 
 function ENT:SetupDataTables()
     self:NetworkVar("Int", 0, "McId")
@@ -20,8 +20,8 @@ function ENT:Initialize()
     self:SetModel("models/hunter/blocks/cube025x025x025.mdl")
     self:SetNoDraw(true)
     self:DrawShadow(false)
-    -- Les PNJ de Half-Life 2 ne « remarquent » que les joueurs, les PNJ et les entités marquées
-    -- FL_OBJECT : sans ce drapeau, ils ignoreraient les mobs Minecraft.
+    -- Half-Life 2 NPCs only "notice" players, NPCs and entities flagged
+    -- FL_OBJECT: without this flag, they would ignore Minecraft mobs.
     self:AddFlags(FL_OBJECT)
     self:SetHealth(1000000)
     self:SetMaxHealth(1000000)
@@ -31,13 +31,13 @@ function ENT:Initialize()
     end
 end
 
--- Taille en unités Source (largeur et hauteur du mob en blocs).
+-- Size in Source units (mob width and height in blocks).
 function ENT:SetBox(width, height)
     local s = GarryCraft.SCALE
     local r = math.max(width * s / 2, 4)
     local h = math.max(height * s, 8)
-    -- Une seule fois : recréer l'objet physique d'un mob pendant que des objets le touchent
-    -- pouvait faire planter le moteur physique (un mob qui grandit garde sa première taille).
+    -- Only once: recreating a mob's physics object while objects are touching it
+    -- could crash the physics engine (a growing mob keeps its first size).
     if self.boxR then return end
     self.boxR, self.boxH = r, h
     self:SetCollisionBounds(Vector(-r, -r, 0), Vector(r, r, h))
@@ -53,14 +53,14 @@ function ENT:MoveTo(pos)
     if IsValid(phys) then phys:UpdateShadow(pos, angle_zero, FrameTime()) end
 end
 
--- Pas d'intelligence : c'est Minecraft qui fait bouger le mob.
+-- No AI: Minecraft is the one moving the mob.
 function ENT:RunBehaviour()
     while true do coroutine.wait(1) end
 end
 
 function ENT:OnInjured(dmg)
     if GarryCraft.MobInjured then GarryCraft.MobInjured(self, dmg) end
-    dmg:SetDamage(0) -- c'est Minecraft qui décide de sa mort
+    dmg:SetDamage(0) -- Minecraft decides when it dies
 end
 
 function ENT:OnKilled(dmg) end

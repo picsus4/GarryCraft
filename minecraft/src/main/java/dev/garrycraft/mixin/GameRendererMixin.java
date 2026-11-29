@@ -12,9 +12,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * - En mode armes, la main Minecraft n'est pas dessinée : l'arme de GMod la remplace.
- * - Compositing (cibles reprises d'EldenCraft pour Minecraft 26.3) : le monde est copié juste avant
- *   la main, et la main + le HUD à la fin de l'image.
+ * - In weapons mode, the Minecraft hand is not drawn: the GMod weapon replaces it.
+ * - Compositing (targets taken from EldenCraft for Minecraft 26.3): the world is copied right before
+ *   the hand, and the hand + the HUD at the end of the frame.
  */
 @Mixin(GameRenderer.class)
 abstract class GameRendererMixin {
@@ -37,7 +37,7 @@ abstract class GameRendererMixin {
     FrameLink.captureOverlay(mainRenderTarget);
   }
 
-  // require = 0 : si ce nom change dans une future version, la main reste visible, sans planter.
+  // require = 0: if this name changes in a future version, the hand stays visible, without crashing.
   @Inject(method = "render3dHud", at = @At("HEAD"), cancellable = true, require = 0)
   private void garrycraft$hideHand(CallbackInfo ci) {
     if (Physgun.mode) ci.cancel();

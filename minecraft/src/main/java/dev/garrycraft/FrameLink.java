@@ -18,36 +18,36 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Copie chaque image de Minecraft dans la mémoire partagée « Local\GarryCraftFrame », lue par le
- * compositeur GarryCraft dans Garry's Mod (add-on ReShade), qui la place derrière la scène de GMod.
+ * Copies every Minecraft frame into the "Local\GarryCraftFrame" shared memory, read by the
+ * GarryCraft compositor in Garry's Mod (ReShade add-on), which puts it behind the GMod scene.
  *
- * <p>Deux plans, comme dans EldenCraft (FrameExporter, licence MIT) : le monde seul, copié juste
- * avant la main ; puis l'image est effacée en transparent, Minecraft y dessine la main et le HUD, et
- * ce plan est copié à la fin de l'image. Les copies sont asynchrones (lecture GPU) et publiées quand
- * la carte graphique a terminé.
+ * <p>Two planes, as in EldenCraft (FrameExporter, MIT license): the world alone, copied right
+ * before the hand; then the image is cleared to transparent, Minecraft draws the hand and the HUD on it, and
+ * that plane is copied at the end of the frame. The copies are asynchronous (GPU readback) and published when
+ * the GPU is done.
  *
  * <pre>
- * « Local\GarryCraftFrame3 », en-tête (4096 octets, petit-boutiste)
- *   0 int magie "GCFR"   4 int version (3)
- *   40 long battement : incrémenté par le compositeur à chaque image de GMod
- *   64 + 64 × i : emplacement i (0 ou 1) :
- *     +0 long séquence (impaire pendant l'écriture)  +8 long numéro de pose de caméra
- *     +16 long numéro d'image  +24 int largeur  +28 int hauteur
- *     +32 int drapeaux : 1 = plan HUD présent, 2 = menu Q ouvert (ne pas poser le HUD),
- *         4 = plan profondeur présent
- *     +36 float plan proche, +40 float plan lointain de la projection de Minecraft (blocs)
- * 4096 + i × 3 × PLAN : monde de l'emplacement i (RGBA8, lignes de bas en haut), son HUD
- *   (RGBA8 prémultiplié) à + PLAN, sa profondeur (float 32 bits, 0..1) à + 2 × PLAN.
+ * "Local\GarryCraftFrame3", header (4096 bytes, little-endian)
+ *   0 int magic "GCFR"   4 int version (3)
+ *   40 long heartbeat: incremented by the compositor on every GMod frame
+ *   64 + 64 x i: slot i (0 or 1):
+ *     +0 long sequence (odd while being written)  +8 long camera pose number
+ *     +16 long frame number  +24 int width  +28 int height
+ *     +32 int flags: 1 = HUD plane present, 2 = Q menu open (do not draw the HUD),
+ *         4 = depth plane present
+ *     +36 float near plane, +40 float far plane of the Minecraft projection (blocks)
+ * 4096 + i x 3 x PLANE: world of slot i (RGBA8, rows bottom to top), its HUD
+ *   (premultiplied RGBA8) at + PLANE, its depth (32-bit float, 0..1) at + 2 x PLANE.
  * </pre>
  *
- * <p>Synchronisation : la copie est asynchrone, l'image arrive donc une ou deux images après sa
- * pose de caméra. À chaque publication, la pose exacte de l'image est écrite dans
- * pose_frame.txt ; GMod dessine avec cette pose et écrit son numéro dans render_seq.txt ; le
- * compositeur prend l'emplacement qui porte ce numéro. Les objets de GMod restent ainsi collés
- * au monde Minecraft, même en tournant vite.
+ * <p>Synchronization: the copy is asynchronous, so the frame arrives one or two frames after its
+ * camera pose. On every publication, the exact pose of the frame is written to
+ * pose_frame.txt; GMod draws with that pose and writes its number to render_seq.txt; the
+ * compositor takes the slot carrying that number. GMod objects thus stay glued
+ * to the Minecraft world, even when turning fast.
  *
- * Sans compositeur vivant (GMod fermé ou sans ReShade), rien n'est fait : Minecraft s'affiche
- * normalement.
+ * Without a live compositor (GMod closed or without ReShade), nothing is done: Minecraft is shown
+ * normally.
  */
 public final class FrameLink {
   private static final Logger LOG = LoggerFactory.getLogger("garrycraft");
@@ -57,7 +57,7 @@ public final class FrameLink {
   private static final long HEADER = 4096;
   private static final int MAX_W = 1920, MAX_H = 1080;
   private static final long PLANE_MAX = (long) MAX_W * MAX_H * 4;
-  private static final long PLANE_COUNT = 3; // monde, HUD, profondeur (float 32 bits)
+  private static final long PLANE_COUNT = 3; // world, HUD, depth (32-bit float)
   private static final long SIZE = HEADER + 2 * PLANE_COUNT * PLANE_MAX;
   private static final int RING = 3;
   private static final Vector4f TRANSPARENT = new Vector4f(0, 0, 0, 0);
@@ -82,9 +82,9 @@ public final class FrameLink {
       free();
       long n = (long) w * h * 4;
       int usage = GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST;
-      world = RenderSystem.getDevice().createBuffer(() -> "garrycraft monde", usage, n);
+      world = RenderSystem.getDevice().createBuffer(() -> "garrycraft world", usage, n);
       overlay = RenderSystem.getDevice().createBuffer(() -> "garrycraft hud", usage, n);
-      depth = RenderSystem.getDevice().createBuffer(() -> "garrycraft profondeur", usage, n);
+      depth = RenderSystem.getDevice().createBuffer(() -> "garrycraft depth", usage, n);
       width = w;
       height = h;
     }
@@ -99,13 +99,13 @@ public final class FrameLink {
 
   private FrameLink() {}
 
-  /** Le compositeur de GMod a-t-il donné signe de vie dans la dernière seconde ? */
+  /** Did the GMod compositor show signs of life in the last second? */
   static boolean compositorAlive() {
     if (!ensureShm()) return false;
     long beat = shm.get(LONG, 40);
     long now = System.nanoTime();
     if (lastBeat < 0) {
-      lastBeat = beat; // valeur laissée par une session précédente : on attend qu'elle bouge
+      lastBeat = beat; // value left by a previous session: wait for it to move
       return false;
     }
     if (beat != lastBeat) {
@@ -115,17 +115,17 @@ public final class FrameLink {
     boolean alive = beatChangedAt != 0 && now - beatChangedAt < 1_000_000_000L;
     if (alive != loggedAlive) {
       loggedAlive = alive;
-      LOG.info("[GarryCraft] Compositeur GMod {}", alive ? "détecté : l'image de Minecraft passe dans GMod" : "absent : affichage normal");
+      LOG.info("[GarryCraft] GMod compositor {}", alive ? "detected: the Minecraft image goes into GMod" : "missing: normal display");
     }
     return alive;
   }
 
-  /** Juste avant la main : copie du monde, puis l'image est vidée pour la main et le HUD. */
+  /** Right before the hand: copy of the world, then the image is cleared for the hand and the HUD. */
   private static int screenW, screenH;
 
   /**
-   * Taille de l'image de Minecraft, écrite dans screen.txt quand elle change : GMod règle son format
-   * d'image (et donc sa perspective) dessus, même si sa propre résolution est différente.
+   * Size of the Minecraft image, written to screen.txt when it changes: GMod sets its image
+   * aspect (and therefore its perspective) from it, even if its own resolution is different.
    */
   private static void publishScreenSize(int w, int h) {
     if (w == screenW && h == screenH) return;
@@ -136,21 +136,21 @@ public final class FrameLink {
       screenW = w;
       screenH = h;
     } catch (java.io.IOException e) {
-      // réessayé à l'image suivante
+      // retried on the next frame
     }
   }
 
   public static void captureWorld(RenderTarget target) {
     current = null;
     publishScreenSize(target.width, target.height);
-    // Seulement quand la fenêtre de GMod couvre Minecraft : sinon, Minecraft doit s'afficher
-    // normalement (l'image est vidée après la copie du monde).
+    // Only when the GMod window covers Minecraft: otherwise, Minecraft must be shown
+    // normally (the image is cleared after the world copy).
     if (!compositorAlive() || !Overlay.covering()) return;
     int w = target.width, h = target.height;
     if (w <= 0 || h <= 0 || w > MAX_W || h > MAX_H) {
       if (!warnedSize) {
         warnedSize = true;
-        LOG.warn("[GarryCraft] Image {}x{} trop grande (max {}x{}) : pas de compositing", w, h, MAX_W, MAX_H);
+        LOG.warn("[GarryCraft] Image {}x{} too large (max {}x{}): no compositing", w, h, MAX_W, MAX_H);
       }
       return;
     }
@@ -162,7 +162,7 @@ public final class FrameLink {
         break;
       }
     }
-    if (c == null) return; // les trois copies précédentes ne sont pas encore terminées
+    if (c == null) return; // the three previous copies are not finished yet
     try {
       if (c.world == null || c.width != w || c.height != h) c.allocate(w, h);
       c.busy = true;
@@ -171,12 +171,12 @@ public final class FrameLink {
       c.menu = Menu.open;
       var encoder = RenderSystem.getDevice().createCommandEncoder();
       encoder.copyTextureToBuffer(target.getColorTexture(), c.world, 0L, () -> {}, 0);
-      // Profondeur du monde (avant la main) : le compositeur la met dans GMod, qui cache alors
-      // ses objets exactement derrière tout ce que Minecraft dessine.
+      // World depth (before the hand): the compositor puts it into GMod, which then hides
+      // its objects exactly behind everything Minecraft draws.
       c.hasDepth = false;
       var depthTexture = target.getDepthTexture();
       float far = depthFar();
-      if (depthTexture != null && far > 0 && !depthFailed) restoreReadBuffer(); // cherche le FBO avant
+      if (depthTexture != null && far > 0 && !depthFailed) restoreReadBuffer(); // finds the FBO first
       if (depthTexture != null && far > 0 && !depthFailed) {
         try {
           encoder.copyTextureToBuffer(depthTexture, c.depth, 0L, () -> {}, 0);
@@ -186,18 +186,18 @@ public final class FrameLink {
           c.zFar = far;
         } catch (RuntimeException e) {
           depthFailed = true;
-          LOG.warn("[GarryCraft] Profondeur de Minecraft non copiable : masquage approximatif", e);
+          LOG.warn("[GarryCraft] Minecraft depth not copyable: approximate masking", e);
         }
       }
       encoder.clearColorTexture(target.getColorTexture(), TRANSPARENT);
       current = c;
     } catch (RuntimeException e) {
       c.busy = false;
-      fail("Copie du monde impossible", e);
+      fail("World copy failed", e);
     }
   }
 
-  /** Fin de l'image : la main et le HUD sont dessinés sur fond transparent ; on les copie. */
+  /** End of the frame: the hand and the HUD are drawn on a transparent background; we copy them. */
   public static void captureOverlay(RenderTarget target) {
     Capture c = current;
     current = null;
@@ -212,22 +212,22 @@ public final class FrameLink {
           .copyTextureToBuffer(target.getColorTexture(), c.overlay, 0L, () -> publish(c), 0);
     } catch (RuntimeException e) {
       c.busy = false;
-      fail("Copie du HUD impossible", e);
+      fail("HUD copy failed", e);
     }
   }
 
   private static void publish(Capture c) {
     try {
       if (shm == null) return;
-      // On écrase l'emplacement le plus ancien ; l'autre garde l'image précédente, au cas où GMod
-      // dessinerait encore avec sa pose.
+      // We overwrite the oldest slot; the other keeps the previous frame, in case GMod
+      // is still drawing with its pose.
       long f0 = shm.get(LONG, SLOT_HEADER + 16), f1 = shm.get(LONG, SLOT_HEADER + SLOT_STRIDE + 16);
       int slot = f0 <= f1 ? 0 : 1;
       long h = SLOT_HEADER + slot * SLOT_STRIDE;
       long data = HEADER + slot * PLANE_COUNT * PLANE_MAX;
       long seq = shm.get(LONG, h);
       if ((seq & 1L) != 0) seq++;
-      shm.set(LONG, h, seq + 1); // écriture en cours
+      shm.set(LONG, h, seq + 1); // write in progress
       VarHandle.fullFence();
       long n = (long) c.width * c.height * 4;
       copy(c.world, data, n);
@@ -241,10 +241,10 @@ public final class FrameLink {
       shm.set(INT, h + 28, c.height);
       shm.set(INT, h + 32, 1 | (c.menu ? 2 : 0) | (c.hasDepth ? 4 : 0));
       VarHandle.fullFence();
-      shm.set(LONG, h, seq + 2); // image complète
+      shm.set(LONG, h, seq + 2); // frame complete
       PoseLink.publishFramePose(c.poseSeq);
     } catch (RuntimeException e) {
-      fail("Publication de l'image impossible", e);
+      fail("Frame publication failed", e);
     } finally {
       c.busy = false;
     }
@@ -257,12 +257,12 @@ public final class FrameLink {
   }
 
   private static boolean depthFailed;
-  private static int readFbo = -2; // -2 : pas encore cherché, -1 : pas OpenGL
+  private static int readFbo = -2; // -2: not looked up yet, -1: not OpenGL
 
   /**
-   * OpenGL : copier une profondeur met le « read buffer » du FBO de copie de Minecraft à
-   * GL_NONE, et Minecraft ne le remet jamais (ses copies de couleur suivantes ne lisaient plus
-   * rien : le monde disparaissait, il ne restait que le ciel). On le remet sur la couleur.
+   * OpenGL: copying a depth sets the "read buffer" of Minecraft's copy FBO to
+   * GL_NONE, and Minecraft never resets it (its next color copies read
+   * nothing: the world disappeared, only the sky was left). We set it back to the color.
    */
   private static void restoreReadBuffer() {
     if (readFbo == -2) {
@@ -279,16 +279,16 @@ public final class FrameLink {
         readFbo = -1;
       }
       if (readFbo < 0) {
-        // OpenGL sans accès au FBO de copie : on ne copie pas la profondeur (sinon plus d'image).
+        // OpenGL without access to the copy FBO: the depth is not copied (otherwise no more image).
         String backendName = "";
         try {
           backendName = RenderSystem.getDevice().getDeviceInfo().backendName();
         } catch (Throwable ignored) {
-          // inconnu
+          // unknown
         }
         if (backendName.toLowerCase(java.util.Locale.ROOT).contains("gl")) {
           depthFailed = true;
-          LOG.warn("[GarryCraft] Profondeur désactivée : FBO de copie OpenGL introuvable ({})", backendName);
+          LOG.warn("[GarryCraft] Depth disabled: OpenGL copy FBO not found ({})", backendName);
         }
       }
     }
@@ -313,14 +313,14 @@ public final class FrameLink {
         f.setAccessible(true);
         return f.get(target);
       } catch (NoSuchFieldException ignored) {
-        // classe parente
+        // parent class
       }
     }
     return null;
   }
   private static java.lang.reflect.Field depthFarField;
 
-  /** Distance du plan lointain de la caméra de Minecraft (Camera.depthFar, champ privé). */
+  /** Distance of the far plane of the Minecraft camera (Camera.depthFar, private field). */
   private static float depthFar() {
     try {
       if (depthFarField == null) {
@@ -357,10 +357,10 @@ public final class FrameLink {
         handle = (MemorySegment) create.invoke(MemorySegment.ofAddress(-1L), MemorySegment.NULL,
             4 /* PAGE_READWRITE */, (int) (SIZE >>> 32), (int) SIZE, name);
       }
-      if (handle.address() == 0) throw new IllegalStateException("CreateFileMappingW a échoué");
+      if (handle.address() == 0) throw new IllegalStateException("CreateFileMappingW failed");
       MemorySegment view = (MemorySegment) map.invoke(handle, 0xF001F, 0, 0, SIZE);
-      if (view.address() == 0) throw new IllegalStateException("MapViewOfFile a échoué");
-      shm = view.reinterpret(SIZE); // gardée ouverte jusqu'à la fermeture de Minecraft
+      if (view.address() == 0) throw new IllegalStateException("MapViewOfFile failed");
+      shm = view.reinterpret(SIZE); // kept open until Minecraft closes
       if (shm.get(INT, 0) != MAGIC || shm.get(INT, 4) != VERSION) {
         for (int i = 0; i < 2; i++) {
           shm.set(LONG, SLOT_HEADER + i * SLOT_STRIDE, 0L);
@@ -371,7 +371,7 @@ public final class FrameLink {
       }
       return true;
     } catch (Throwable t) {
-      fail("Mémoire partagée indisponible", t);
+      fail("Shared memory unavailable", t);
       return false;
     }
   }

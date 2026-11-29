@@ -7,8 +7,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Copie les textures de fissures de Minecraft (destroy_stage_0 à 9) dans le dossier data de GMod,
- * pour que les objets GMod se fissurent comme des blocs quand on les casse à la pioche.
+ * Copies the Minecraft crack textures (destroy_stage_0 to 9) into the GMod data folder,
+ * so that GMod objects crack like blocks when they are broken with a pickaxe.
  */
 final class Textures {
   private static final Logger LOG = LoggerFactory.getLogger("garrycraft");
@@ -29,20 +29,20 @@ final class Textures {
           copied++;
         }
       } catch (Exception e) {
-        LOG.warn("[GarryCraft] Texture {} non copiée", name, e);
+        LOG.warn("[GarryCraft] Texture {} not copied", name, e);
       }
     }
-    if (copied > 0) LOG.info("[GarryCraft] {} textures de fissures copiées pour GMod", copied);
+    if (copied > 0) LOG.info("[GarryCraft] {} crack textures copied for GMod", copied);
     blocksFolder = folder.resolve("blocks");
-    exportBlock("stone"); // texture de secours de GMod
+    exportBlock("stone"); // GMod fallback texture
   }
 
   private static Path blocksFolder;
 
   /**
-   * Copie les textures d'un bloc pour GMod (garrysmod/data/garrycraft/blocks/) : nom_side.png,
-   * nom_top.png et nom_bottom.png, pour qu'un bloc détaché ait le même aspect (bûche avec ses
-   * cernes dessus, herbe verte dessus et terre dessous...). Renvoie false si aucune n'existe.
+   * Copies the textures of a block for GMod (garrysmod/data/garrycraft/blocks/): name_side.png,
+   * name_top.png and name_bottom.png, so that a detached block looks the same (log with its
+   * rings on top, green grass on top and dirt underneath...). Returns false if none exists.
    */
   static boolean exportBlock(String name) {
     if (blocksFolder == null) return false;

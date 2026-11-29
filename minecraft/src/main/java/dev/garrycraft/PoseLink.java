@@ -16,31 +16,31 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Publie la pose de la caméra Minecraft dans garrysmod/data/garrycraft/pose.txt.
+ * Publishes the Minecraft camera pose into garrysmod/data/garrycraft/pose.txt.
  *
- * <p>Format (une ligne ASCII, toujours 192 octets, complétée par des espaces) :
+ * <p>Format (one ASCII line, always 192 bytes, padded with spaces):
  *
  * <pre>GC9 seq x y z yaw pitch fov firstPerson spawnCount clearCount
  *     weapons attack secondaryCount reload wheel menu slotCount slot ox oy oz keys
  *     bodyX bodyY bodyZ bodyYaw speed crouch E</pre>
  *
- * <p>body* : position des pieds et orientation du corps du joueur, vitesse horizontale (blocs par
- * tick), accroupi : GMod y dessine son personnage en vue à la troisième personne (F5).
+ * <p>body*: position of the feet and orientation of the player's body, horizontal speed (blocks per
+ * tick), crouching: GMod draws its character there in third-person view (F5).
  *
- * <p>keys : touches de conduite et d'action pour GMod, à leur position physique (ZQSD en AZERTY) :
- * 1 avancer, 2 reculer, 4 gauche, 8 droite, 16 espace, 32 Maj, 64 « utiliser » de GMod (V, ou E
- * quand GMod vise quelque chose d'utilisable), 128 clic gauche en main Minecraft ; bits 8 à 13 :
- * outil en main (voir {@link Tools}) ; bits 14 à 19 : vie du joueur (demi-cœurs) ; bit 20 : clic droit
- * maintenu en mode armes.
+ * <p>keys: driving and action keys for GMod, at their physical position (ZQSD on AZERTY):
+ * 1 forward, 2 back, 4 left, 8 right, 16 space, 32 Shift, 64 GMod "use" (V, or E
+ * when GMod aims at something usable), 128 left click with the Minecraft hand; bits 8 to 13:
+ * tool in hand (see {@link Tools}); bits 14 to 19: player health (half hearts); bit 20: right click
+ * held in weapons mode.
  *
- * <p>Champs Physgun : voir {@link Physgun}.
+ * <p>Physgun fields: see {@link Physgun}.
  *
- * <p>(ox, oy, oz) = origine du terrain (voir {@link TerrainLink}).
+ * <p>(ox, oy, oz) = terrain origin (see {@link TerrainLink}).
  *
- * x, y, z en blocs (coordonnées Minecraft), yaw et pitch en degrés (convention Minecraft), fov =
- * champ de vision vertical en degrés. Le "E" final permet à GMod de rejeter une ligne lue pendant
- * son écriture. C'est un transport volontairement simple pour l'étape 1 ; il sera remplacé par un
- * canal plus rapide plus tard.
+ * x, y, z in blocks (Minecraft coordinates), yaw and pitch in degrees (Minecraft convention), fov =
+ * vertical field of view in degrees. The final "E" lets GMod reject a line read while
+ * it was being written. It is a deliberately simple transport from step 1; the shared
+ * memory channel (ShmLink) is used instead when available.
  */
 public final class PoseLink {
   private static final Logger LOG = LoggerFactory.getLogger("garrycraft");
@@ -62,8 +62,8 @@ public final class PoseLink {
     Path data = Path.of(gmodDataFolder());
     if (!Files.isDirectory(data)) {
       LOG.warn(
-          "[GarryCraft] Dossier data de Garry's Mod introuvable : {}. Corrige gmod_data dans"
-              + " config/garrycraft.properties puis relance Minecraft.",
+          "[GarryCraft] Garry's Mod data folder not found: {}. Fix gmod_data in"
+              + " config/garrycraft.properties, then restart Minecraft.",
           data);
       return;
     }
@@ -87,9 +87,9 @@ public final class PoseLink {
       out.setLength(0);
       frameOut = new RandomAccessFile(folder.resolve("pose_frame.txt").toFile(), "rw");
       frameOut.setLength(0);
-      LOG.info("[GarryCraft] Pose de caméra publiée dans {}", file);
+      LOG.info("[GarryCraft] Camera pose published to {}", file);
     } catch (IOException e) {
-      LOG.error("[GarryCraft] Impossible d'ouvrir le fichier de pose", e);
+      LOG.error("[GarryCraft] Could not open the pose file", e);
       out = null;
     }
   }
@@ -138,7 +138,7 @@ public final class PoseLink {
             keys,
             bodyX, bodyY, bodyZ, bodyYaw, bodySpeed, (bodyCrouch ? 1 : 0) | (bodyOnGround ? 2 : 0) | (bodyFlying ? 4 : 0));
     byte[] bytes = text.getBytes(StandardCharsets.US_ASCII);
-    if (bytes.length > LINE_BYTES - 1) return; // coordonnées absurdes : on saute cette image
+    if (bytes.length > LINE_BYTES - 1) return; // absurd coordinates: skip this frame
     Arrays.fill(line, (byte) ' ');
     System.arraycopy(bytes, 0, line, 0, bytes.length);
     line[LINE_BYTES - 1] = '\n';
@@ -150,19 +150,19 @@ public final class PoseLink {
       out.seek(0);
       out.write(line);
     } catch (IOException e) {
-      // GMod lit peut-être le fichier à cet instant : on réessaie à l'image suivante.
+      // GMod may be reading the file right now: retry on the next frame.
     }
   }
 
-  /** Numéro de la dernière pose publiée (celle de l'image en cours de dessin). */
+  /** Number of the last published pose (that of the frame being drawn). */
   static long currentSeq() {
     return seq;
   }
 
   /**
-   * Une image de Minecraft vient d'être publiée pour le compositeur : on écrit la pose exacte avec
-   * laquelle elle a été dessinée dans pose_frame.txt. GMod dessine avec celle-ci quand le
-   * compositeur est actif : ses objets restent alignés sur le monde affiché.
+   * A Minecraft frame was just published for the compositor: the exact pose it was
+   * drawn with is written to pose_frame.txt. GMod draws with it when the
+   * compositor is active: its objects stay aligned with the displayed world.
    */
   static void publishFramePose(long poseSeq) {
     int k = (int) (poseSeq % HISTORY);
@@ -172,7 +172,7 @@ public final class PoseLink {
       frameOut.seek(0);
       frameOut.write(historyLine[k]);
     } catch (IOException e) {
-      // GMod lit peut-être le fichier : la suivante passera
+      // GMod may be reading the file: the next one will get through
     }
   }
 
@@ -181,14 +181,14 @@ public final class PoseLink {
   private static boolean bodyCrouch, bodyOnGround, bodyFlying, hiddenByUs;
 
   /**
-   * Corps du joueur pour GMod. En vue à la troisième personne avec GMod en jeu, Steve est rendu
-   * invisible : c'est le personnage de GMod qui est dessiné à sa place.
+   * Player body for GMod. In third-person view with GMod in game, Steve is made
+   * invisible: the GMod character is drawn in its place.
    */
   private static void readBody(Camera camera) {
     var player = net.minecraft.client.Minecraft.getInstance().player;
     if (player == null) return;
-    // Position et orientation interpolées entre deux ticks (comme le rendu de Minecraft et la
-    // caméra) : sinon le corps avance par sauts 20 fois par seconde et semble glisser.
+    // Position and orientation interpolated between two ticks (like Minecraft rendering and the
+    // camera): otherwise the body moves in jumps 20 times per second and seems to slide.
     float pt;
     try {
       pt = camera.getCameraEntityPartialTicks(net.minecraft.client.Minecraft.getInstance().getDeltaTracker());
@@ -215,7 +215,7 @@ public final class PoseLink {
     }
   }
 
-  /** LivingEntity.yBodyRot : orientation du corps (champ public dans Minecraft 26.3). */
+  /** LivingEntity.yBodyRot: body orientation (public field in Minecraft 26.3). */
   private static float bodyRotation(net.minecraft.world.entity.player.Player player) {
     return player.yBodyRot;
   }
@@ -223,7 +223,7 @@ public final class PoseLink {
 
   private static int spawnCount, clearCount, keys;
 
-  // Positions physiques (codes de balayage) : W/Z, S, A/Q, D, espace, Maj gauche, V.
+  // Physical positions (scan codes): W/Z, S, A/Q, D, space, left Shift, V.
   private static final int[] KEY_SCANS = {0x11, 0x1F, 0x1E, 0x20, 0x39, 0x2A, 0x2F};
 
   private static int readKeys() throws Throwable {
@@ -231,21 +231,21 @@ public final class PoseLink {
     for (int i = 0; i < KEY_SCANS.length; i++) {
       if (Win32.physicalKeyDown(KEY_SCANS[i])) bits |= 1 << i;
     }
-    // E (position physique) : « utiliser » de GMod quand il vise quelque chose d'utilisable.
+    // E (physical position): GMod "use" when it aims at something usable.
     if (DriveLink.wantsUse() && Win32.physicalKeyDown(0x12)) bits |= 64;
-    // Clic gauche avec la main Minecraft (mode armes coupé) : coup de pioche, d'épée... sur les
-    // objets et PNJ de GMod. Bits 8 à 13 : l'outil en main.
+    // Left click with the Minecraft hand (weapons mode off): pickaxe, sword... hit on the
+    // GMod objects and NPCs. Bits 8 to 13: the tool in hand.
     if (!Physgun.mode && Win32.keyDown(0x01)) bits |= 128;
-    // Mode armes : clic droit maintenu (viser, zoom des armes des addons).
+    // Weapons mode: right click held (aiming, addon weapon zoom).
     if (Physgun.mode && Win32.keyDown(0x02) && !Physgun.aimInteractive) bits |= 1 << 20;
-    // Mode armes : F (position physique) = lampe torche de GMod.
+    // Weapons mode: F (physical position) = GMod flashlight.
     if (Physgun.mode && Win32.physicalKeyDown(0x21)) bits |= 1 << 21;
-    // Mode armes : Ctrl gauche (sprint) et Alt gauche (marcher) pour les addons qui pilotent le
-    // corps du joueur GMod (Metal Gear Solid V...).
+    // Weapons mode: left Ctrl (sprint) and left Alt (walk) for addons that drive the
+    // GMod player body (Metal Gear Solid V...).
     if (Physgun.mode && Win32.physicalKeyDown(0x1D)) bits |= 1 << 22;
     if (Physgun.mode && Win32.physicalKeyDown(0x38)) bits |= 1 << 23;
     bits |= Tools.heldCode() << 8;
-    // Bits 14 à 19 : la vie du joueur (0 à 40, en demi-cœurs), affichée par le HUD de GMod.
+    // Bits 14 to 19: player health (0 to 40, in half hearts), shown by the GMod HUD.
     var player = net.minecraft.client.Minecraft.getInstance().player;
     if (player != null) bits |= Math.min(63, (int) Math.ceil(player.getHealth())) << 14;
     return bits;
@@ -254,48 +254,48 @@ public final class PoseLink {
   private static String lastKeyState = "";
   private static boolean keyErrorLogged;
 
-  /** G : faire apparaître un objet GMod devant soi. H : tout nettoyer. Hors menus et chat. */
+  /** G: spawn a GMod object in front of you. H: clean everything up. Outside menus and chat. */
   private static void pollKeys() {
     boolean g, h;
     try {
       long front = Win32.foregroundWindow();
-      // En jeu : Minecraft est actif et retient la souris (ou cache le curseur). Dans un menu ou
-      // le chat, le curseur est visible et libre : on ignore G et H.
+      // In game: Minecraft is active and holds the mouse (or hides the cursor). In a menu or
+      // the chat, the cursor is visible and free: G and H are ignored.
       boolean focused = Win32.ownedByThisProcess(front);
       boolean captured = focused && Win32.mouseCapturedBy(front);
       boolean cursorHidden = !Win32.cursorVisible();
       boolean playing = focused && (captured || cursorHidden);
-      String state = "actif=" + focused + " souris_retenue=" + captured
-          + " curseur_cache=" + cursorHidden + " => touches " + (playing ? "acceptées" : "ignorées");
+      String state = "active=" + focused + " mouse_captured=" + captured
+          + " cursor_hidden=" + cursorHidden + " => keys " + (playing ? "accepted" : "ignored");
       if (!state.equals(lastKeyState)) {
         lastKeyState = state;
-        LOG.info("[GarryCraft] État Minecraft : {}", state);
+        LOG.info("[GarryCraft] Minecraft state: {}", state);
       }
       keys = playing ? readKeys() : 0;
-      g = playing && Win32.keyDown(0x47); // touche G
-      h = playing && Win32.keyDown(0x48); // touche H
+      g = playing && Win32.keyDown(0x47); // G key
+      h = playing && Win32.keyDown(0x48); // H key
       Physgun.poll(playing);
       Menu.poll(playing);
     } catch (Throwable t) {
       if (!keyErrorLogged) {
         keyErrorLogged = true;
-        LOG.error("[GarryCraft] Lecture des touches impossible", t);
+        LOG.error("[GarryCraft] Could not read the keys", t);
       }
       return;
     }
     if (g && !spawnHeld) {
       spawnCount++;
-      LOG.info("[GarryCraft] Touche G : objet demandé à Garry's Mod (n°{})", spawnCount);
+      LOG.info("[GarryCraft] G key: object requested from Garry's Mod (#{})", spawnCount);
     }
     if (h && !clearHeld) {
       clearCount++;
-      LOG.info("[GarryCraft] Touche H : nettoyage demandé à Garry's Mod");
+      LOG.info("[GarryCraft] H key: cleanup requested from Garry's Mod");
     }
     spawnHeld = g;
     clearHeld = h;
   }
 
-  /** Lit config/garrycraft.properties, en le créant avec le chemin Steam par défaut au besoin. */
+  /** Reads config/garrycraft.properties, creating it with the default Steam path if needed. */
   private static String gmodDataFolder() {
     Path config = FabricLoader.getInstance().getConfigDir().resolve("garrycraft.properties");
     Properties props = new Properties();
@@ -307,11 +307,11 @@ public final class PoseLink {
       } else {
         props.setProperty("gmod_data", DEFAULT_GMOD_DATA);
         try (Writer w = Files.newBufferedWriter(config, StandardCharsets.UTF_8)) {
-          props.store(w, "GarryCraft : chemin du dossier garrysmod\\data de Garry's Mod");
+          props.store(w, "GarryCraft: path of the Garry's Mod garrysmod\\data folder");
         }
       }
     } catch (IOException e) {
-      LOG.warn("[GarryCraft] Lecture de {} impossible, chemin par défaut utilisé", config, e);
+      LOG.warn("[GarryCraft] Could not read {}, using the default path", config, e);
     }
     return props.getProperty("gmod_data", DEFAULT_GMOD_DATA).trim();
   }

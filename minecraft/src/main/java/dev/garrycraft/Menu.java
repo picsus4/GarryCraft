@@ -5,13 +5,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Le menu de spawn de Garry's Mod (menu Q), ouvert depuis Minecraft.
+ * The Garry's Mod spawn menu (Q menu), opened from Minecraft.
  *
- * <p>« Q » = la touche à la place du Q d'un clavier QWERTY, donc A sur un clavier AZERTY.
+ * <p>"Q" = the key in place of the Q of a QWERTY keyboard, so A on an AZERTY keyboard.
  *
- * <p>Q maintenu : la fenêtre GMod devient cliquable et passe devant, GMod ouvre son vrai menu.
- * Q relâché : le menu se ferme et Minecraft reprend la main et la souris. Q est lu au niveau de
- * Windows, donc on voit son relâchement même quand c'est GMod qui a la main.
+ * <p>Q held: the GMod window becomes clickable and comes to the front, GMod opens its real menu.
+ * Q released: the menu closes and Minecraft takes back control and the mouse. Q is read at the
+ * Windows level, so its release is seen even when GMod has control.
  */
 public final class Menu {
   private static final Logger LOG = LoggerFactory.getLogger("garrycraft");
@@ -20,9 +20,9 @@ public final class Menu {
 
   private Menu() {}
 
-  /** Thread de rendu. playing = Minecraft actif et en jeu. */
+  /** Render thread. playing = Minecraft active and in game. */
   static void poll(boolean playing) throws Throwable {
-    // Touche à la place du Q d'un clavier QWERTY (A en AZERTY), comme le menu de GMod.
+    // Key in place of the Q of a QWERTY keyboard (A on AZERTY), like the GMod menu.
     boolean q = Win32.physicalKeyDown(0x10);
     if (!open && q && playing) {
       open = true;
@@ -36,8 +36,8 @@ public final class Menu {
   }
 
   /**
-   * Menu ouvert : Minecraft lâche la souris (le curseur sert dans le menu GMod). Menu fermé :
-   * Minecraft la reprend, sans qu'il faille cliquer. Appelé avant le traitement des touches.
+   * Menu open: Minecraft releases the mouse (the cursor is used in the GMod menu). Menu closed:
+   * Minecraft grabs it back, without needing a click. Called before the keys are handled.
    */
   static void applyMouse(Minecraft mc) {
     if (!mouseChangePending) return;
@@ -47,7 +47,7 @@ public final class Menu {
       Object mouse = mc.mouseHandler;
       mouse.getClass().getMethod(method).invoke(mouse);
     } catch (ReflectiveOperationException e) {
-      LOG.warn("[GarryCraft] {} indisponible dans cette version de Minecraft", method);
+      LOG.warn("[GarryCraft] {} unavailable in this Minecraft version", method);
     }
   }
 }

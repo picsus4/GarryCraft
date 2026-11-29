@@ -5,25 +5,25 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Étape 4 : le vrai Physgun de Garry's Mod, piloté depuis Minecraft.
+ * Step 4: the real Garry's Mod Physgun, driven from Minecraft.
  *
- * <p>X active/désactive le mode armes de GMod. Dans ce mode, la souris et le clavier pilotent
- * l'arme GMod en main au lieu de Minecraft : clic gauche = tir principal (attraper au Physgun),
- * clic droit = tir secondaire (figer), R = recharger (libérer), molette = arme suivante ou
- * précédente (rapprocher / éloigner l'objet tenu au Physgun), touches 1 à 6 = emplacements. Minecraft ne casse ni ne pose de blocs, ne change pas
- * d'objet en main, et sa main est cachée pour laisser la place au Physgun.
+ * <p>X toggles GMod weapons mode. In this mode, the mouse and keyboard drive
+ * the GMod weapon in hand instead of Minecraft: left click = primary fire (Physgun grab),
+ * right click = secondary fire (freeze), R = reload (unfreeze), wheel = next or
+ * previous weapon (move the object held with the Physgun closer / further), keys 1 to 6 = slots. Minecraft neither breaks nor places blocks, does not change
+ * the item in hand, and its hand is hidden to make room for the Physgun.
  */
 public final class Physgun {
   private static final Logger LOG = LoggerFactory.getLogger("garrycraft");
 
-  // Armes de GMod en main dès le départ ; X ramène la main Minecraft (casser / poser des blocs).
+  // GMod weapons in hand from the start; X brings back the Minecraft hand (break / place blocks).
   public static boolean mode = true;
-  static boolean attack; // clic gauche maintenu
-  static boolean reload; // R maintenu
-  static int secondaryCount; // appuis sur le clic droit
-  static int wheel; // crans de molette cumulés (vers le haut = positif)
-  static int slotCount; // appuis sur une touche 1 à 6 (choix d'emplacement d'arme)
-  static int slot; // dernier emplacement choisi (1 à 6)
+  static boolean attack; // left click held
+  static boolean reload; // R held
+  static int secondaryCount; // right click presses
+  static int wheel; // accumulated wheel notches (up = positive)
+  static int slotCount; // presses on a key 1 to 6 (weapon slot choice)
+  static int slot; // last chosen slot (1 to 6)
 
   private static boolean toggleHeld, secondaryHeld;
   private static final boolean[] digitHeld = new boolean[7];
@@ -32,31 +32,31 @@ public final class Physgun {
 
   private Physgun() {}
 
-  /** Lecture des touches (thread de rendu) ; playing = Minecraft actif, en jeu, hors menu. */
+  /** Reads the keys (render thread); playing = Minecraft active, in game, not in a menu. */
   static void poll(boolean playing) throws Throwable {
     boolean x = playing && Win32.keyDown(0x58); // X
     if (x && !toggleHeld) {
       mode = !mode;
       lockedSlot = -1;
-      LOG.info("[GarryCraft] Mode Physgun {}", mode ? "activé" : "désactivé");
+      LOG.info("[GarryCraft] Physgun mode {}", mode ? "on" : "off");
     }
     toggleHeld = x;
 
     boolean on = mode && playing;
-    // Bouton gauche : tir dans GMod, sauf quand on vise une porte, une trappe, un portillon, un
-    // bouton ou un levier de Minecraft (le clic les ouvre / les actionne, voir beforeKeybinds).
-    attack = on && Win32.keyDown(0x01); // bouton gauche
+    // Left button: fire in GMod, except when aiming at a Minecraft door, trapdoor, fence gate,
+    // button or lever (the click opens / triggers it, see beforeKeybinds).
+    attack = on && Win32.keyDown(0x01); // left button
     reload = on && Win32.keyDown(0x52); // R
-    // Bouton droit : tir secondaire / visée dans GMod, sauf sur une porte, une trappe, un
-    // portillon, un bouton ou un levier de Minecraft (il l'ouvre / l'actionne, voir beforeKeybinds).
-    boolean secondary = on && Win32.keyDown(0x02) && !aimInteractive; // bouton droit
+    // Right button: secondary fire / aim in GMod, except on a Minecraft door, trapdoor,
+    // fence gate, button or lever (it opens / triggers it, see beforeKeybinds).
+    boolean secondary = on && Win32.keyDown(0x02) && !aimInteractive; // right button
     if (secondary && !secondaryHeld) secondaryCount++;
     secondaryHeld = secondary;
 
-    // Touches 1 à 6 : emplacements d'armes de GMod (position physique de la rangée du haut).
+    // Keys 1 to 6: GMod weapon slots (physical position of the top row).
     boolean any = false;
     for (int n = 1; n <= 6; n++) {
-      boolean down = on && Win32.physicalKeyDown(0x01 + n); // codes de balayage 0x02 à 0x07
+      boolean down = on && Win32.physicalKeyDown(0x01 + n); // scan codes 0x02 to 0x07
       any |= down;
       if (down && !digitHeld[n]) {
         slot = n;
@@ -68,16 +68,16 @@ public final class Physgun {
   }
 
   /**
-   * Appelé au début du traitement des touches de Minecraft. En mode Physgun : on vide les clics
-   * d'attaque et d'utilisation (pas de bloc cassé ni posé), et la molette, qui changerait d'objet
-   * en main, devient la molette du Physgun.
+   * Called at the start of Minecraft key handling. In Physgun mode: the attack and use
+   * clicks are emptied (no block broken or placed), and the wheel, which would change the item
+   * in hand, becomes the Physgun wheel.
    */
-  private static Boolean hudMode; // mode pour lequel l'affichage a été réglé
+  private static Boolean hudMode; // mode the display was set for
   private static boolean hiddenBefore;
 
   /**
-   * Mode armes GMod : l'interface de Minecraft (barre d'objets, cœurs, viseur) est masquée, GMod
-   * affiche la sienne (viseur, vie, munitions). Retour en mode Minecraft : elle revient.
+   * GMod weapons mode: the Minecraft interface (hotbar, hearts, crosshair) is hidden, GMod
+   * shows its own (crosshair, health, ammo). Back in Minecraft mode: it comes back.
    */
   private static void applyHud(Minecraft mc) {
     if (hudMode != null && hudMode == mode) return;
@@ -90,7 +90,7 @@ public final class Physgun {
     hudMode = mode;
   }
 
-  // Interface masquée (touche F1) : dans Minecraft 26.3, c'est Gui.hud (Hud.isHidden / toggle).
+  // Interface hidden (F1 key): in Minecraft 26.3, it is Gui.hud (Hud.isHidden / toggle).
   private static boolean getHideGui(Minecraft mc) {
     return mc.gui != null && mc.gui.hud.isHidden();
   }
@@ -102,7 +102,7 @@ public final class Physgun {
   private static final java.util.regex.Pattern GMOD_MODEL =
       java.util.regex.Pattern.compile("garrycraft_model\\s*:\\s*\"([^\"]+)\"");
 
-  /** Modèle GMod porté par l'objet en main (item créé par GarryCraft), ou null. */
+  /** GMod model carried by the item in hand (item created by GarryCraft), or null. */
   static String heldGmodModel(Minecraft mc) {
     var stack = mc.player.getMainHandItem();
     if (stack == null || stack.isEmpty()) return null;
@@ -116,9 +116,9 @@ public final class Physgun {
   }
 
   /**
-   * Main Minecraft (mode armes coupé) : clic droit sur un objet GMod = il va dans l'inventaire ;
-   * clic droit avec un objet GMod en main = il est reposé là où on vise. Le clic ne sert alors
-   * pas à Minecraft (pas de bloc posé), et le bras fait le geste de Minecraft.
+   * Minecraft hand (weapons mode off): right click on a GMod object = it goes into the inventory;
+   * right click with a GMod object in hand = it is put back where you aim. The click then does
+   * nothing in Minecraft (no block placed), and the arm makes the Minecraft gesture.
    */
   private static void inventoryClicks(Minecraft mc) {
     var useKey = mc.options.keyUse;
@@ -134,9 +134,9 @@ public final class Physgun {
   }
 
   /**
-   * Geste du bras de Minecraft. LivingEntity.swing a changé de paramètres selon les versions
-   * (main seule ; main + animation + booléen...) : on cherche la bonne par réflexion ; à défaut,
-   * pas de geste.
+   * Minecraft arm gesture. LivingEntity.swing changed parameters between versions
+   * (hand only; hand + animation + boolean...): the right one is found through reflection; otherwise,
+   * no gesture.
    */
   private static void swingArm(net.minecraft.world.entity.LivingEntity player) {
     var hand = net.minecraft.world.InteractionHand.MAIN_HAND;
@@ -166,7 +166,7 @@ public final class Physgun {
         m.invoke(player, args);
         return;
       } catch (Exception ignored) {
-        // version suivante
+        // next version
       }
     }
   }
@@ -174,7 +174,7 @@ public final class Physgun {
   static volatile boolean aimInteractive;
   private static final String[] INTERACTIVE = { "DoorBlock", "TrapDoorBlock", "FenceGateBlock", "ButtonBlock", "LeverBlock" };
 
-  /** Le viseur de Minecraft est-il sur un bloc qu'on ouvre ou actionne ? (null sinon) */
+  /** Is the Minecraft crosshair on a block that opens or can be triggered? (null otherwise) */
   private static net.minecraft.world.phys.BlockHitResult interactiveBlock(Minecraft mc) {
     if (!(mc.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit) || mc.level == null) return null;
     if (hit.getType() != net.minecraft.world.phys.HitResult.Type.BLOCK) return null;
@@ -188,12 +188,12 @@ public final class Physgun {
   }
 
   public static void beforeKeybinds(Minecraft mc) {
-    // Q ouvre le menu de GMod : il ne jette plus l'objet en main dans Minecraft.
+    // Q opens the GMod menu: it no longer drops the item in hand in Minecraft.
     var dropKey = mc.options.keyDrop;
     while (dropKey.consumeClick()) {}
     dropKey.setDown(false);
     Menu.applyMouse(mc);
-    // E : « utiliser » de GMod quand on vise un véhicule, un bouton ou un objet, ou au volant.
+    // E: GMod "use" when aiming at a vehicle, a button or an object, or when driving.
     if (DriveLink.wantsUse()) {
       var inventoryKey = mc.options.keyInventory;
       while (inventoryKey.consumeClick()) {}
@@ -208,11 +208,11 @@ public final class Physgun {
     }
     var attackKey = mc.options.keyAttack;
     var useKey = mc.options.keyUse;
-    // F : lampe torche de GMod, pas d'échange de main dans Minecraft.
+    // F: GMod flashlight, no hand swap in Minecraft.
     var swapKey = mc.options.keySwapOffhand;
     while (swapKey.consumeClick()) {}
     swapKey.setDown(false);
-    // Clic droit sur une porte (trappe, portillon, bouton, levier) : on l'ouvre dans Minecraft.
+    // Right click on a door (trapdoor, fence gate, button, lever): it is opened in Minecraft.
     aimInteractive = interactiveBlock(mc) != null;
     if (aimInteractive && useKey.consumeClick()) {
       var hit = interactiveBlock(mc);
@@ -231,10 +231,10 @@ public final class Physgun {
     if (lockedSlot < 0) {
       lockedSlot = current;
     } else if (current != lockedSlot) {
-      // Un chiffre choisit un emplacement d'arme (géré à part) ; sinon c'est la molette.
+      // A digit picks a weapon slot (handled separately); otherwise it is the wheel.
       if (!digitDown) {
-        int delta = Math.floorMod(current - lockedSlot + 4, 9) - 4; // -4..+4, en tenant compte du tour
-        wheel -= delta; // molette vers le haut = case précédente
+        int delta = Math.floorMod(current - lockedSlot + 4, 9) - 4; // -4..+4, taking the wrap-around into account
+        wheel -= delta; // wheel up = previous slot
       }
       inventory.setSelectedSlot(lockedSlot);
     }

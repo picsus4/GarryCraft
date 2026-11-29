@@ -1,7 +1,7 @@
--- GarryCraft, côté client de Garry's Mod.
--- Impacts de balles de GMod sur les blocs Minecraft : un trou de balle (décalcomanie de GMod)
--- collé sur la face touchée. Il disparaît au bout de 30 secondes, ou dès que le bloc est cassé.
--- Les particules de bloc sont faites par Minecraft lui-même (EventLink.java).
+-- GarryCraft, Garry's Mod client side.
+-- GMod bullet impacts on Minecraft blocks: a bullet hole (GMod decal)
+-- stuck on the face that was hit. It disappears after 30 seconds, or as soon as the block is broken.
+-- Block particles are made by Minecraft itself (EventLink.java).
 
 if not GarryCraft then include("autorun/garrycraft_shared.lua") end
 local GC = GarryCraft
@@ -26,7 +26,7 @@ net.Receive("garrycraft_holes", function()
     end
 end)
 
--- Le bloc sous l'impact a-t-il été cassé ? (vérifié deux fois par seconde)
+-- Was the block under the impact broken? (checked twice per second)
 local nextCheck = 0
 local function prune()
     local now = RealTime()
@@ -37,8 +37,8 @@ local function prune()
         local h = holes[i]
         local gone = now - h.born > LIFETIME
         if not gone and t and base then
-            -- Juste derrière la face touchée, il doit toujours y avoir un bloc solide.
-            -- (Loin de toi, hors de la zone connue, l'impact disparaît aussi : sans importance.)
+            -- Right behind the face that was hit, there must always be a solid block.
+            -- (Far from you, outside the known zone, the impact also disappears: no matter.)
             local c = GC.TerrainCode(t, base, h.pos - h.normal * 4)
             gone = c ~= 49 and c ~= 53
         end
@@ -51,7 +51,7 @@ hook.Add("PostDrawTranslucentRenderables", "GarryCraft_Holes", function(depth, s
     prune()
     local now = RealTime()
     for _, h in ipairs(holes) do
-        local fade = math.Clamp((LIFETIME - (now - h.born)) / 3, 0, 1) -- s'efface sur 3 secondes
+        local fade = math.Clamp((LIFETIME - (now - h.born)) / 3, 0, 1) -- fades out over 3 seconds
         render.SetMaterial(h.mat)
         render.DrawQuadEasy(h.pos, h.normal, h.size, h.size, Color(255, 255, 255, 255 * fade), h.rot)
     end

@@ -7,7 +7,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** En mode Physgun, les clics et la molette vont à Garry's Mod, pas à Minecraft. */
+/** In Physgun mode, clicks and the wheel go to Garry's Mod, not to Minecraft. */
 @Mixin(Minecraft.class)
 abstract class MinecraftMixin {
   @Inject(method = "handleKeybinds", at = @At("HEAD"))

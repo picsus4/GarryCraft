@@ -9,12 +9,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Étape 2 : pose la fenêtre de Garry's Mod pile sur la zone de jeu de Minecraft.
+ * Step 2: puts the Garry's Mod window exactly on the Minecraft play area.
  *
- * <p>GMod peint son fond dans une couleur clé presque noire (1, 0, 1). Ici, on rend cette couleur transparente
- * (fenêtre « layered » avec couleur clé), on laisse passer les clics vers Minecraft et on garde GMod
- * au premier plan tant que Minecraft est la fenêtre active. Résultat : les props de GMod
- * s'affichent par-dessus l'image de Minecraft.
+ * <p>GMod paints its background in a near-black key color (1, 0, 1). Here, this color is made transparent
+ * ("layered" window with a color key), clicks go through to Minecraft and GMod is kept
+ * in front as long as Minecraft is the active window. Result: GMod props
+ * are shown on top of the Minecraft image.
  */
 public final class Overlay {
   private static final Logger LOG = LoggerFactory.getLogger("garrycraft");
@@ -25,26 +25,26 @@ public final class Overlay {
   private static final long WS_EX_LAYERED = 0x80000L;
   private static final long OVERLAY_STYLES = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE;
   private static final int LWA_COLORKEY = 0x1;
-  // Couleur clé = presque noir (1, 0, 1). Sur un fond presque noir, le rayon et les lueurs du
-  // Physgun (qui s'additionnent au fond) gardent leur vraie couleur ; avec un fond magenta, ils
-  // devenaient roses. COLORREF = 0x00BBGGRR.
+  // Key color = near black (1, 0, 1). On a near-black background, the Physgun beam and glows
+  // (which add up to the background) keep their real color; with a magenta background, they
+  // turned pink. COLORREF = 0x00BBGGRR.
   private static final int KEY_COLOR = 0x00010001;
   private static final int SWP_NOSIZE = 0x1, SWP_NOMOVE = 0x2, SWP_NOACTIVATE = 0x10, SWP_SHOWWINDOW = 0x40;
   private static final MemorySegment HWND_TOPMOST = MemorySegment.ofAddress(-1L);
   private static final MemorySegment HWND_NOTOPMOST = MemorySegment.ofAddress(-2L);
 
   private static boolean disabled, hookInstalled;
-  private static long minecraft; // HWND de Minecraft (trouvé la première fois qu'il est au premier plan)
-  private static long gmod; // HWND de Garry's Mod (0 tant qu'il n'est pas trouvé)
+  private static long minecraft; // Minecraft HWND (found the first time it is in the foreground)
+  private static long gmod; // Garry's Mod HWND (0 until found)
   private static long nextUpdate;
   private static boolean attached;
 
-  /** La fenêtre de GMod est-elle posée sur Minecraft (GMod en jeu) ? */
+  /** Is the GMod window placed on Minecraft (GMod in game)? */
   static boolean isAttached() {
     return attached && !disabled;
   }
 
-  /** L'addon GMod réécrit gmod_en_jeu.txt 4 fois par seconde tant qu'il est en jeu. */
+  /** The GMod addon rewrites gmod_en_jeu.txt 4 times per second while in game. */
   private static boolean gmodInGame() {
     try {
       var file = PoseLink.gmodFolder == null ? null : PoseLink.gmodFolder.resolve("gmod_en_jeu.txt");
@@ -61,7 +61,7 @@ public final class Overlay {
 
   private Overlay() {}
 
-  /** Appelé sur le thread de rendu, à chaque image ; ne travaille que 10 fois par seconde. */
+  /** Called on the render thread, every frame; only works 10 times per second. */
   public static void tick() {
     if (disabled) return;
     long now = System.nanoTime();
@@ -75,15 +75,15 @@ public final class Overlay {
       if (minecraft == 0 || (int) Win32.isWindow.invoke(hwnd(minecraft)) == 0) {
         long front = Win32.foregroundWindow();
         minecraft = Win32.ownedByThisProcess(front) ? front : 0;
-        if (minecraft == 0) return; // on attend que Minecraft soit la fenêtre active
+        if (minecraft == 0) return; // wait for Minecraft to be the active window
       }
       if (gmod == 0 || (int) Win32.isWindow.invoke(hwnd(gmod)) == 0) {
-        gmod = Win32.findWindowByClass("Valve001"); // fenêtre de jeu des moteurs Source
+        gmod = Win32.findWindowByClass("Valve001"); // Source engine game window
         lastX = Integer.MIN_VALUE;
         attached = false;
         if (gmod == 0) return;
       }
-      // GMod au menu principal ou en chargement : sa fenêtre reste normale et cliquable.
+      // GMod in the main menu or loading: its window stays normal and clickable.
       boolean inGame = gmodInGame();
       if (inGame && !attached) {
         attach();
@@ -92,20 +92,20 @@ public final class Overlay {
       } else if (!inGame && attached) {
         detach();
         attached = false;
-        LOG.info("[GarryCraft] GMod n'est plus en jeu : sa fenêtre redevient normale");
+        LOG.info("[GarryCraft] GMod is no longer in game: its window becomes normal again");
       }
       if (attached) follow();
     } catch (Throwable t) {
       disabled = true;
-      LOG.error("[GarryCraft] Superposition désactivée suite à une erreur", t);
+      LOG.error("[GarryCraft] Overlay disabled after an error", t);
     }
   }
 
   private static boolean fitted;
 
   /**
-   * Fenêtre de Minecraft toujours sans bordure (« borderless »), en haut de l'écran et centrée ;
-   * GMod (même taille, fenêtré sans bordure) se pose dessus.
+   * Minecraft window always borderless, at the top of the screen and centered;
+   * GMod (same size, borderless window) sits on top of it.
    */
   private static void fitToScreen() {
     if (fitted) return;
@@ -114,33 +114,33 @@ public final class Overlay {
     long win = mc.getWindow().handle();
     if (win == 0) return;
     fitted = true;
-    // Minecraft 26.3 utilise SDL3 pour sa fenêtre.
+    // Minecraft 26.3 uses SDL3 for its window.
     long flags = org.lwjgl.sdl.SDLVideo.SDL_GetWindowFlags(win);
-    if ((flags & 0x1L) != 0 || (flags & 0x80L) != 0) return; // plein écran ou agrandie : on ne touche à rien
+    if ((flags & 0x1L) != 0 || (flags & 0x80L) != 0) return; // fullscreen or maximized: leave it alone
     try (org.lwjgl.system.MemoryStack stack = org.lwjgl.system.MemoryStack.stackPush()) {
       java.nio.IntBuffer w = stack.mallocInt(1), h = stack.mallocInt(1);
       java.nio.IntBuffer top = stack.mallocInt(1), left = stack.mallocInt(1), bottom = stack.mallocInt(1),
           right = stack.mallocInt(1);
       if (!org.lwjgl.sdl.SDLVideo.SDL_GetWindowSize(win, w, h)) return;
       if (!org.lwjgl.sdl.SDLVideo.SDL_GetWindowBordersSize(win, top, left, bottom, right)) {
-        top.put(0, 31); // valeur habituelle de Windows si SDL ne sait pas
+        top.put(0, 31); // usual Windows value if SDL does not know
         left.put(0, 0); bottom.put(0, 0); right.put(0, 0);
       }
       int display = org.lwjgl.sdl.SDLVideo.SDL_GetDisplayForWindow(win);
       org.lwjgl.sdl.SDL_Rect bounds = org.lwjgl.sdl.SDL_Rect.malloc(stack);
       if (display == 0 || !org.lwjgl.sdl.SDLVideo.SDL_GetDisplayBounds(display, bounds)) return;
       int outerW = w.get(0) + left.get(0) + right.get(0), outerH = h.get(0) + top.get(0) + bottom.get(0);
-      // Toujours sans bordure (choix de l'utilisateur), en haut de l'écran et centrée.
+      // Always borderless (user's choice), at the top of the screen and centered.
       org.lwjgl.sdl.SDLVideo.SDL_SetWindowBordered(win, false);
       int x = bounds.x() + Math.max(0, (bounds.w() - w.get(0)) / 2);
       org.lwjgl.sdl.SDLVideo.SDL_SetWindowPosition(win, x, bounds.y());
-      lastX = Integer.MIN_VALUE; // GMod se recale sur la nouvelle position
-      LOG.info("[GarryCraft] Fenêtre Minecraft {}x{} sans bordure, en haut de l'écran (bordures {} px)",
+      lastX = Integer.MIN_VALUE; // GMod moves to the new position
+      LOG.info("[GarryCraft] Minecraft window {}x{} borderless, at the top of the screen (borders {} px)",
           w.get(0), h.get(0), outerH - h.get(0) + outerW - w.get(0));
     }
   }
 
-  /** Minecraft est-il la fenêtre active ? (utilisé aussi pour les touches G et H) */
+  /** Is Minecraft the active window? (also used for the G and H keys) */
   static boolean minecraftFocused() throws Throwable {
     long front = Win32.foregroundWindow();
     return front != 0 && (front == minecraft || Win32.ownedByThisProcess(front));
@@ -151,7 +151,7 @@ public final class Overlay {
     long style = (long) Win32.getLong.invoke(h, GWL_EXSTYLE);
     long ignored = (long) Win32.setLong.invoke(h, GWL_EXSTYLE, style | OVERLAY_STYLES);
     int ok = (int) Win32.setLayered.invoke(h, KEY_COLOR, (byte) 0, LWA_COLORKEY);
-    LOG.info("[GarryCraft] Fenêtre Garry's Mod trouvée, superposition {}", ok != 0 ? "active" : "refusée par Windows");
+    LOG.info("[GarryCraft] Garry's Mod window found, overlay {}", ok != 0 ? "active" : "refused by Windows");
   }
 
   private static void follow() throws Throwable {
@@ -163,15 +163,15 @@ public final class Overlay {
       int ignored = (int) Win32.clientRect.invoke(mc, rect);
       w = rect.get(ValueLayout.JAVA_INT, 8);
       h = rect.get(ValueLayout.JAVA_INT, 12);
-      MemorySegment point = a.allocate(8); // (0, 0) du contenu de Minecraft, en coordonnées écran
+      MemorySegment point = a.allocate(8); // (0, 0) of the Minecraft content, in screen coordinates
       ignored = (int) Win32.clientToScreen.invoke(mc, point);
       x = point.get(ValueLayout.JAVA_INT, 0);
       y = point.get(ValueLayout.JAVA_INT, 4);
       ignored = (int) Win32.clientRect.invoke(gm, rect);
       gw = rect.get(ValueLayout.JAVA_INT, 8);
       gh = rect.get(ValueLayout.JAVA_INT, 12);
-      // GMod en fenêtre avec bordure : SetWindowPos place le coin de la fenêtre (barre de titre
-      // comprise) ; on décale pour que son contenu tombe pile sur celui de Minecraft.
+      // GMod in a bordered window: SetWindowPos places the corner of the window (title bar
+      // included); we offset it so that its content lands exactly on Minecraft's.
       MemorySegment gPoint = a.allocate(8);
       ignored = (int) Win32.clientToScreen.invoke(gm, gPoint);
       ignored = (int) Win32.windowRect.invoke(gm, rect);
@@ -179,20 +179,20 @@ public final class Overlay {
       y -= gPoint.get(ValueLayout.JAVA_INT, 4) - rect.get(ValueLayout.JAVA_INT, 4);
     }
     String warning = (gw != w || gh != h)
-        ? String.format("Minecraft fait %dx%d mais Garry's Mod %dx%d : mets la même résolution aux deux", w, h, gw, gh)
+        ? String.format("Minecraft is %dx%d but Garry's Mod is %dx%d: use the same resolution for both", w, h, gw, gh)
         : "";
     if (!warning.equals(lastSizeWarning)) {
       lastSizeWarning = warning;
       if (!warning.isEmpty()) LOG.warn("[GarryCraft] {}", warning);
     }
 
-    // Menu Q ouvert : GMod a la main et doit rester devant Minecraft.
+    // Q menu open: GMod has control and must stay in front of Minecraft.
     boolean onTop = Win32.foregroundWindow() == minecraft || menuOpen;
     covering = onTop && gw == w && gh == h;
     if (onTop == lastOnTop && x == lastX && y == lastY && w == lastW && h == lastH) return;
     lastOnTop = onTop;
     lastX = x; lastY = y; lastW = w; lastH = h;
-    // Minecraft actif : GMod passe devant lui. Sinon : GMod se range juste derrière Minecraft.
+    // Minecraft active: GMod goes in front of it. Otherwise: GMod goes right behind Minecraft.
     int ignored = (int) Win32.setPos.invoke(gm, onTop ? HWND_TOPMOST : HWND_NOTOPMOST,
         x, y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
     if (!onTop) ignored = (int) Win32.setPos.invoke(gm, mc, x, y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
@@ -201,9 +201,9 @@ public final class Overlay {
   static boolean menuOpen;
 
   /**
-   * GMod est-il posé devant Minecraft, à la même taille ? Sinon (Minecraft en arrière-plan,
-   * tailles différentes), Minecraft garde son image normale au lieu de la vider pour GMod : plus
-   * d'écran noir.
+   * Is GMod placed in front of Minecraft, at the same size? Otherwise (Minecraft in the background,
+   * different sizes), Minecraft keeps its normal image instead of clearing it for GMod: no more
+   * black screen.
    */
   private static volatile boolean covering;
 
@@ -211,7 +211,7 @@ public final class Overlay {
     return covering && isAttached();
   }
 
-  /** Q enfoncé : GMod devient cliquable et passe au premier plan pour afficher son menu. */
+  /** Q pressed: GMod becomes clickable and comes to the front to show its menu. */
   static void openMenu() {
     if (menuOpen || gmod == 0) return;
     try {
@@ -219,15 +219,15 @@ public final class Overlay {
       long style = (long) Win32.getLong.invoke(h, GWL_EXSTYLE);
       long ignored = (long) Win32.setLong.invoke(h, GWL_EXSTYLE, style & ~(WS_EX_TRANSPARENT | WS_EX_NOACTIVATE));
       menuOpen = true;
-      lastX = Integer.MIN_VALUE; // forcer le repositionnement (devant Minecraft)
+      lastX = Integer.MIN_VALUE; // force repositioning (in front of Minecraft)
       boolean front = Win32.bringToFront(gmod);
-      LOG.info("[GarryCraft] Menu Q ouvert{}", front ? "" : " (Windows a refusé de passer GMod devant)");
+      LOG.info("[GarryCraft] Q menu opened{}", front ? "" : " (Windows refused to bring GMod to the front)");
     } catch (Throwable t) {
-      LOG.error("[GarryCraft] Ouverture du menu impossible", t);
+      LOG.error("[GarryCraft] Could not open the menu", t);
     }
   }
 
-  /** Q relâché : GMod redevient transparent aux clics, Minecraft reprend la main. */
+  /** Q released: GMod becomes click-through again, Minecraft takes back control. */
   static void closeMenu() {
     if (!menuOpen) return;
     menuOpen = false;
@@ -237,13 +237,13 @@ public final class Overlay {
       long ignored = (long) Win32.setLong.invoke(h, GWL_EXSTYLE, style | OVERLAY_STYLES);
       lastX = Integer.MIN_VALUE;
       boolean front = minecraft != 0 && Win32.bringToFront(minecraft);
-      LOG.info("[GarryCraft] Menu Q fermé{}", front ? "" : " (clique dans Minecraft pour reprendre la main)");
+      LOG.info("[GarryCraft] Q menu closed{}", front ? "" : " (click in Minecraft to take back control)");
     } catch (Throwable t) {
-      LOG.error("[GarryCraft] Fermeture du menu impossible", t);
+      LOG.error("[GarryCraft] Could not close the menu", t);
     }
   }
 
-  /** À la fermeture de Minecraft, GMod redevient une fenêtre normale et cliquable. */
+  /** When Minecraft closes, GMod becomes a normal, clickable window again. */
   private static void detach() {
     if (gmod == 0) return;
     try {
@@ -253,7 +253,7 @@ public final class Overlay {
       long ignored = (long) Win32.setLong.invoke(h, GWL_EXSTYLE, style & ~OVERLAY_STYLES);
       int ignored2 = (int) Win32.setPos.invoke(h, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE);
     } catch (Throwable ignored) {
-      // Minecraft se ferme : rien d'autre à faire.
+      // Minecraft is closing: nothing else to do.
     }
   }
 }

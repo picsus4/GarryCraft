@@ -23,8 +23,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Étape 10 : les objets de GMod au repos deviennent solides dans Minecraft. GMod écrit dans
- * garrysmod/data/garrycraft/props.txt les blocs qu'ils occupent :
+ * Step 10: GMod objects at rest become solid in Minecraft. GMod writes into
+ * garrysmod/data/garrycraft/props.txt the blocks they occupy:
  *
  * <pre>
  * GP1 seq
@@ -32,17 +32,17 @@ import org.slf4j.LoggerFactory;
  * ...
  * </pre>
  *
- * Le mod y place des blocs barrière (invisibles, solides) dans les cases vides, et les retire quand
- * l'objet bouge ou disparaît. Ces barrières sont ignorées par l'envoi du terrain à GMod (sinon
- * les objets tomberaient sur eux-mêmes). Leur liste est gardée dans
- * config/garrycraft-barrieres.txt : si Minecraft est fermé pendant la partie, elles sont retirées
- * au prochain lancement du monde.
+ * The mod places barrier blocks (invisible, solid) in the empty cells, and removes them when
+ * the object moves or disappears. These barriers are ignored when the terrain is sent to GMod (otherwise
+ * the objects would fall onto themselves). Their list is kept in
+ * config/garrycraft-barrieres.txt: if Minecraft is closed during the game, they are removed
+ * the next time the world is launched.
  */
 public final class BarrierLink {
   private static final Logger LOG = LoggerFactory.getLogger("garrycraft");
   private static final int MAX_CELLS = 2048;
 
-  /** Barrières posées par GarryCraft (positions BlockPos.asLong). Lu aussi par TerrainLink. */
+  /** Barriers placed by GarryCraft (BlockPos.asLong positions). Also read by TerrainLink. */
   private static final Set<Long> placed = ConcurrentHashMap.newKeySet();
 
   private static Path file, record;
@@ -72,7 +72,7 @@ public final class BarrierLink {
     if (server == null || mc.level == null || mc.player == null) return;
     try {
       if (server != lastServer) {
-        // Nouvelle partie : les barrières d'une partie précédente fermée en cours sont retirées.
+        // New game: the barriers of a previous game closed mid-way are removed.
         lastServer = server;
         placed.clear();
         cleanedOld = false;
@@ -87,7 +87,7 @@ public final class BarrierLink {
     } catch (Throwable t) {
       if (!errorLogged) {
         errorLogged = true;
-        LOG.error("[GarryCraft] Objets solides : erreur", t);
+        LOG.error("[GarryCraft] Solid objects: error", t);
       }
     }
   }
@@ -111,13 +111,13 @@ public final class BarrierLink {
         }
       }
     } catch (IOException | NumberFormatException e) {
-      // fichier absent ou en cours d'écriture : on garde la liste précédente
+      // file missing or being written: keep the previous list
     }
-    // GMod fermé ou en pause depuis 2 secondes : plus aucun objet solide.
+    // GMod closed or paused for 2 seconds: no more solid objects.
     if (now - lastChange > 2_000_000_000L) wanted = new HashSet<>();
   }
 
-  /** Sur le thread du serveur intégré. */
+  /** On the integrated server thread. */
   private static void sync(MinecraftServer server, ServerLevel level, java.util.UUID playerId,
       Set<Long> target, boolean cleanOld) {
     if (level == null) return;
@@ -139,10 +139,10 @@ public final class BarrierLink {
     for (Long cell : target) {
       if (placed.contains(cell)) continue;
       BlockPos pos = BlockPos.of(cell);
-      if (!level.getBlockState(pos).isAir()) continue; // un vrai bloc est déjà là
+      if (!level.getBlockState(pos).isAir()) continue; // a real block is already there
       if (body != null && body.intersects(new AABB(pos.getX(), pos.getY(), pos.getZ(),
-          pos.getX() + 1, pos.getY() + 1, pos.getZ() + 1))) continue; // pas dans le joueur
-      // Inscrite avant d'être posée : l'envoi du terrain à GMod l'ignore dès le départ.
+          pos.getX() + 1, pos.getY() + 1, pos.getZ() + 1))) continue; // not inside the player
+      // Recorded before being placed: the terrain sent to GMod ignores it from the start.
       placed.add(cell);
       level.setBlock(pos, barrier, 3);
       changed = true;
@@ -180,7 +180,7 @@ public final class BarrierLink {
     try {
       Files.writeString(record, sb.toString(), StandardCharsets.UTF_8);
     } catch (IOException ignored) {
-      // pas grave : seul le nettoyage après un plantage en dépend
+      // not a problem: only the cleanup after a crash depends on it
     }
   }
 
@@ -198,9 +198,9 @@ public final class BarrierLink {
         }
       }
       Files.writeString(record, world.replace(' ', '|') + "\n", StandardCharsets.UTF_8);
-      if (removed > 0) LOG.info("[GarryCraft] {} barrières d'une partie précédente retirées", removed);
+      if (removed > 0) LOG.info("[GarryCraft] {} barriers from a previous game removed", removed);
     } catch (IOException | NumberFormatException e) {
-      // fichier illisible : rien à nettoyer
+      // unreadable file: nothing to clean up
     }
   }
 }

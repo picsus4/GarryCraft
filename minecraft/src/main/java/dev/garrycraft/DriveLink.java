@@ -11,15 +11,15 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Étape 10 : conduite des véhicules de GMod. Tant que le joueur GMod est dans un véhicule, GMod
- * écrit la position de ses yeux dans garrysmod/data/garrycraft/vehicle.txt :
+ * Step 10: driving GMod vehicles. While the GMod player is in a vehicle, GMod
+ * writes the position of its eyes into garrysmod/data/garrycraft/vehicle.txt:
  *
- * <pre>GV3 seq auVolant viseUtilisable viseObjet [x y z]</pre>
+ * <pre>GV3 seq driving aimUsable aimProp [x y z]</pre>
  *
- * viseUtilisable = 1 quand le joueur GMod vise de près quelque chose qu'on peut « utiliser »
- * (véhicule, bouton, objet à porter) : la touche E sert alors à GMod au lieu d'ouvrir
- * l'inventaire. Le joueur Minecraft est alors placé à cet endroit à chaque
- * image : la caméra Minecraft (et donc toute la scène) suit le véhicule.
+ * aimUsable = 1 when the GMod player is aiming up close at something that can be "used"
+ * (vehicle, button, object to carry): the E key then goes to GMod instead of opening
+ * the inventory. The Minecraft player is then placed at that spot every
+ * frame: the Minecraft camera (and therefore the whole scene) follows the vehicle.
  */
 public final class DriveLink {
   private static final Logger LOG = LoggerFactory.getLogger("garrycraft");
@@ -40,9 +40,9 @@ public final class DriveLink {
   }
 
   /**
-   * Mode corps GMod (GV3 ... 2 ... pieds x y z, caméra x y z) : une arme d'addon pilote le corps du
-   * joueur GMod (Metal Gear Solid V...). Le joueur Minecraft est placé sur ses pieds, et la caméra
-   * de Minecraft prend celle de l'addon (à l'épaule).
+   * GMod body mode (GV3 ... 2 ... feet x y z, camera x y z): an addon weapon drives the body of the
+   * GMod player (Metal Gear Solid V...). The Minecraft player is placed on its feet, and the Minecraft
+   * camera takes the addon's (over the shoulder).
    */
   public static boolean bodyCamera() {
     return driving && body;
@@ -52,11 +52,11 @@ public final class DriveLink {
   public static double camY() { return sCam[1]; }
   public static double camZ() { return sCam[2]; }
 
-  // ---- Interpolation (mode corps GMod) -------------------------------------------------------
-  // GMod et Minecraft n'ont pas la même cadence d'images : prendre à chaque image de Minecraft la
-  // dernière position envoyée par GMod donnait des à-coups (la même deux fois, puis un saut). On
-  // garde les dernières positions avec l'heure de GMod, et on affiche la position à « maintenant
-  // moins un petit retard » (environ une image de GMod), interpolée entre les deux qui l'encadrent.
+  // ---- Interpolation (GMod body mode) --------------------------------------------------------
+  // GMod and Minecraft do not run at the same frame rate: taking, on every Minecraft frame, the
+  // last position sent by GMod caused stutters (the same one twice, then a jump). We
+  // keep the last positions with GMod's time, and show the position at "now
+  // minus a small delay" (about one GMod frame), interpolated between the two around it.
   private static final int N = 32;
   private static final double[] gt = new double[N];
   private static final double[][] feetS = new double[N][3], camS = new double[N][3];
@@ -72,12 +72,12 @@ public final class DriveLink {
     int last = (head - 1 + N) % N;
     if (count > 0) {
       double dt = gmodTime - gt[last];
-      if (dt <= 0) return; // déjà reçue
-      if (dt > 0.5) count = 0; // longue coupure : on repart de zéro
+      if (dt <= 0) return; // already received
+      if (dt > 0.5) count = 0; // long gap: start over
       else interval += (Math.min(dt, 0.1) - interval) * 0.1;
     }
-    // Décalage entre les deux horloges : le plus petit observé (= sans retard de transmission),
-    // qui remonte doucement pour suivre une dérive éventuelle.
+    // Offset between the two clocks: the smallest one observed (= without transmission delay),
+    // slowly rising to follow any drift.
     double off = recvNanos * 1e-9 - gmodTime;
     if (Double.isNaN(offset) || count == 0 || off < offset) offset = off;
     else offset += 0.0005 * (off - offset);
@@ -125,17 +125,17 @@ public final class DriveLink {
     }
   }
 
-  /** On vise un objet GMod qu'un clic droit (main Minecraft) met dans l'inventaire. */
+  /** Aiming at a GMod object that a right click (Minecraft hand) puts into the inventory. */
   static boolean aimProp() {
     return Overlay.isAttached() && aimProp && !driving;
   }
 
-  /** E doit aller à GMod (au volant, ou en visant un véhicule, un bouton, un objet). */
+  /** E must go to GMod (driving, or aiming at a vehicle, a button, an object). */
   static boolean wantsUse() {
     return Overlay.isAttached() && (driving || aimUse);
   }
 
-  /** Au début de chaque mise à jour de la caméra : place le joueur dans le véhicule. */
+  /** At the start of every camera update: places the player in the vehicle. */
   public static void beforeCamera() {
     if (file == null) return;
     read();
@@ -151,7 +151,7 @@ public final class DriveLink {
     }
     double feetY = body ? py : py - p.getEyeHeight();
     p.setPos(px, feetY, pz);
-    // Ancienne position = nouvelle : pas d'interpolation entre deux ticks, donc pas de saccade.
+    // Old position = new one: no interpolation between two ticks, so no stutter.
     setOld(p, px, feetY, pz);
     p.setDeltaMovement(Vec3.ZERO);
     p.resetFallDistance();
@@ -159,7 +159,7 @@ public final class DriveLink {
 
   private static java.lang.reflect.Field[] oldFields;
 
-  /** Champs xo/yo/zo et xOld/yOld/zOld de Entity, lus par réflexion (noms stables, mais prudence). */
+  /** Entity xo/yo/zo and xOld/yOld/zOld fields, read through reflection (stable names, but be careful). */
   private static void setOld(Player p, double x, double y, double z) {
     if (oldFields == null) {
       String[] names = {"xo", "yo", "zo", "xOld", "yOld", "zOld"};
@@ -173,7 +173,7 @@ public final class DriveLink {
               oldFields[i] = f;
             }
           } catch (NoSuchFieldException ignored) {
-            // on cherche dans la classe parente
+            // look in the parent class
           }
         }
       }
@@ -183,7 +183,7 @@ public final class DriveLink {
       try {
         if (oldFields[i] != null) oldFields[i].setDouble(p, v[i]);
       } catch (IllegalAccessException ignored) {
-        // tant pis : légère saccade possible
+        // never mind: slight stutter possible
       }
     }
   }
@@ -218,23 +218,23 @@ public final class DriveLink {
         }
         if (isBody != body) {
           body = isBody;
-          LOG.info("[GarryCraft] {}", isBody ? "Mode corps GMod : Minecraft suit le joueur GMod"
-              : "Fin du mode corps GMod");
+          LOG.info("[GarryCraft] {}", isBody ? "GMod body mode: Minecraft follows the GMod player"
+              : "GMod body mode off");
         }
         if (in != driving) {
           driving = in;
-          LOG.info("[GarryCraft] {}", in ? (body ? "Corps GMod piloté par l'addon" : "Au volant d'un véhicule GMod")
-              : "Sorti du véhicule GMod");
+          LOG.info("[GarryCraft] {}", in ? (body ? "GMod body driven by the addon" : "Driving a GMod vehicle")
+              : "Got out of the GMod vehicle");
         }
       }
     } catch (IOException | NumberFormatException e) {
-      // fichier absent ou en cours d'écriture : on garde l'état précédent
+      // file missing or being written: keep the previous state
     }
-    // GMod ne répond plus (fermé, en pause) : on rend la main au joueur.
+    // GMod no longer answers (closed, paused): control goes back to the player.
     if (driving && now - lastChange > 1_000_000_000L) {
       driving = false;
       body = false;
-      LOG.info("[GarryCraft] Plus de nouvelles du véhicule GMod : conduite arrêtée");
+      LOG.info("[GarryCraft] No more news from the GMod vehicle: driving stopped");
     }
   }
 }

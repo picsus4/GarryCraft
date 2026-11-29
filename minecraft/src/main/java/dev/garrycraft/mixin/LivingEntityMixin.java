@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Mode armes GMod : un coup mortel dans Minecraft tue le joueur GMod, pas le joueur Minecraft. */
+/** GMod weapons mode: a lethal hit in Minecraft kills the GMod player, not the Minecraft player. */
 @Mixin(LivingEntity.class)
 abstract class LivingEntityMixin {
   @Inject(method = "checkTotemDeathProtection", at = @At("HEAD"), cancellable = true)

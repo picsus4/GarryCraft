@@ -18,21 +18,21 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Étape 10 : les mobs Minecraft existent aussi dans GMod (boîtes invisibles) : les objets lancés
- * les percutent, les véhicules les écrasent, les PNJ de GMod les combattent.
+ * Step 10: Minecraft mobs also exist in GMod (invisible boxes): thrown objects
+ * hit them, vehicles run them over, GMod NPCs fight them.
  *
- * <p>Fichier garrysmod/data/garrycraft/mobs.txt, réécrit 20 fois par seconde :
+ * <p>File garrysmod/data/garrycraft/mobs.txt, rewritten 20 times per second:
  *
  * <pre>
  * GM1 seq
- * id type x y z largeur hauteur hostile genre     (genre : m = mob, o = objet attrapable)
+ * id type x y z width height hostile kind     (kind: m = mob, o = grabbable object)
  * P id type x y z vx vy vz
  * ...
  * </pre>
  *
- * (x, y, z) = position des pieds en blocs ; hostile = 1 pour les monstres. Les lignes « P » sont
- * les projectiles (flèches, tridents, boules de feu, boules de neige...) : GMod regarde ce qu'ils
- * traversent entre deux mises à jour et blesse ou pousse ses objets et ses PNJ.
+ * (x, y, z) = position of the feet in blocks; hostile = 1 for monsters. The "P" lines are
+ * the projectiles (arrows, tridents, fireballs, snowballs...): GMod looks at what they
+ * go through between two updates and hurts or pushes its objects and NPCs.
  */
 public final class MobLink {
   private static final Logger LOG = LoggerFactory.getLogger("garrycraft");
@@ -54,8 +54,8 @@ public final class MobLink {
     if (folder == null) return;
     long now = System.nanoTime();
     if (now < nextScan) return;
-    // Canal mémoire : à chaque image (au plus 240 fois par seconde), positions interpolées comme
-    // à l'écran ; sinon 20 fois par seconde.
+    // Memory channel: every frame (at most 240 times per second), positions interpolated as
+    // on screen; otherwise 20 times per second.
     nextScan = now + (ShmLink.gmodAlive() ? 4_000_000L : 50_000_000L);
     Minecraft mc = Minecraft.getInstance();
     Level level = mc.level;
@@ -68,8 +68,8 @@ public final class MobLink {
       float pt = mc.getDeltaTracker().getGameTimeDeltaPartialTick(true);
       for (Entity e : level.getEntities((Entity) null, area, e -> true)) {
         if (e == mc.player || !e.isAlive()) continue;
-        var pos = e.getPosition(pt); // position affichée à cette image
-        // Doubles invisibles des PNJ de GMod (voir ProxyLink) : déjà présents dans GMod.
+        var pos = e.getPosition(pt); // position shown on this frame
+        // Invisible doubles of the GMod NPCs (see ProxyLink): already present in GMod.
         if (e.isInvisible() && e.getClass().getSimpleName().equals("IronGolem")) continue;
         if (!(e instanceof LivingEntity)) {
           var v = e.getDeltaMovement();
@@ -78,8 +78,8 @@ public final class MobLink {
             sb.append(String.format(Locale.ROOT, "P %d %s %.3f %.3f %.3f %.3f %.3f %.3f\n",
                 e.getId(), e.getClass().getSimpleName(), pos.x, pos.y, pos.z, v.x, v.y, v.z));
           }
-          // Objets que le Physgun et le Gravity Gun peuvent attraper : objets au sol, wagonnets,
-          // bateaux, TNT allumée, blocs qui tombent... et flèches plantées (immobiles).
+          // Objects the Physgun and the Gravity Gun can grab: items on the ground, minecarts,
+          // boats, lit TNT, falling blocks... and stuck arrows (motionless).
           boolean grabbable = grabbableObject(e) || (isProjectile && v.lengthSqr() < 1e-4);
           if (grabbable) {
             sb.append(String.format(Locale.ROOT, "%d %s %.3f %.3f %.3f %.3f %.3f 0 o\n",
@@ -98,7 +98,7 @@ public final class MobLink {
     } catch (Throwable t) {
       if (!errorLogged) {
         errorLogged = true;
-        LOG.error("[GarryCraft] Envoi des mobs à GMod impossible", t);
+        LOG.error("[GarryCraft] Could not send the mobs to GMod", t);
       }
     }
   }
@@ -109,7 +109,7 @@ public final class MobLink {
     "EndCrystal", "ExperienceOrb", "MinecartTNT",
   };
 
-  /** Objets attrapables, reconnus au nom de leur classe ou de l'une de ses classes parentes. */
+  /** Grabbable objects, recognized by the name of their class or of one of its parent classes. */
   private static boolean grabbableObject(Entity e) {
     return objectCache.computeIfAbsent(e.getClass(), c -> {
       for (Class<?> k = c; k != null; k = k.getSuperclass()) {
@@ -123,7 +123,7 @@ public final class MobLink {
 
   private static final Map<Class<?>, Boolean> projectileCache = new HashMap<>();
 
-  /** Projectile = sa classe hérite de Projectile (nom lisible : jeu non obscurci). */
+  /** Projectile = its class inherits from Projectile (readable name: game not obfuscated). */
   private static boolean projectile(Entity e) {
     return projectileCache.computeIfAbsent(e.getClass(), c -> {
       for (Class<?> k = c; k != null; k = k.getSuperclass()) {
@@ -133,7 +133,7 @@ public final class MobLink {
     });
   }
 
-  /** Monstre = sa classe hérite de Monster ou implémente Enemy (noms lisibles : jeu non obscurci). */
+  /** Monster = its class inherits from Monster or implements Enemy (readable names: game not obfuscated). */
   private static boolean hostile(Entity e) {
     return hostileCache.computeIfAbsent(e.getClass(), c -> {
       for (Class<?> k = c; k != null; k = k.getSuperclass()) {
@@ -158,7 +158,7 @@ public final class MobLink {
         Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
       }
     } catch (IOException e) {
-      // GMod lit peut-être le fichier : on réessaie au prochain passage
+      // GMod may be reading the file: retry on the next pass
     }
   }
 }

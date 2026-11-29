@@ -1,28 +1,28 @@
--- GarryCraft, côté client de Garry's Mod.
--- Étape 1 : la caméra suit le joueur Minecraft (pose lue dans garrysmod/data/garrycraft/pose.txt).
--- Étape 2 : fond de couleur clé presque noire (rendu transparent par le mod Minecraft) : la map
---           de GMod est effacée juste après avoir été dessinée, tout le reste s'affiche.
--- Étape 3 : le terrain Minecraft cache les objets qui sont derrière un mur.
--- Étapes 4 à 6 : armes de GMod (Physgun, Tool Gun, armes de HL2...) et menu Q pilotés depuis
---           Minecraft.
+-- GarryCraft, Garry's Mod client side.
+-- Step 1: the camera follows the Minecraft player (pose read from garrysmod/data/garrycraft/pose.txt).
+-- Step 2: near-black key color background (made transparent by the Minecraft mod): the GMod
+--         map is cleared right after it is drawn, everything else is shown.
+-- Step 3: the Minecraft terrain hides objects behind a wall.
+-- Steps 4 to 6: GMod weapons (Physgun, Tool Gun, HL2 weapons...) and Q menu driven from
+--         Minecraft.
 
 if not GarryCraft then include("autorun/garrycraft_shared.lua") end
 local GC = GarryCraft
 
-local STALE_AFTER = 0.5   -- secondes sans nouvelle pose avant de rendre la caméra normale
+local STALE_AFTER = 0.5   -- seconds without a new pose before giving the camera back
 local POSE_FILE = "garrycraft/pose.txt"
-local SPAWN_DISTANCE = 3  -- blocs devant la caméra
+local SPAWN_DISTANCE = 3  -- blocks in front of the camera
 
-local pose            -- dernière pose valide
+local pose            -- last valid pose
 local lastSeq = -1
-local lastFresh = 0   -- RealTime() de la dernière pose nouvelle
-local badLines = 0   -- lignes illisibles d'affilée
-local seenSpawn, seenClear -- derniers compteurs de touches G et H traités
-local seenSecondary, seenWheel, seenSlot -- clic droit, molette et touches 1 à 6 déjà traités
+local lastFresh = 0   -- RealTime() of the last new pose
+local badLines = 0   -- unreadable lines in a row
+local seenSpawn, seenClear -- last handled G and H key counters
+local seenSecondary, seenWheel, seenSlot -- right click, wheel and keys 1 to 6 already handled
 local physgunOn = false
 local menuOpen = false
 
--- Journal partagé avec le serveur : garrysmod/data/garrycraft/journal.txt (lu par le diagnostic).
+-- Log shared with the server: garrysmod/data/garrycraft/journal.txt (read by the diagnostic).
 file.CreateDir("garrycraft")
 local function log(msg)
     msg = "[client] " .. msg
@@ -30,17 +30,17 @@ local function log(msg)
     file.Append("garrycraft/journal.txt", os.date("%H:%M:%S ") .. msg .. "\n")
 end
 
-local cvDebug = CreateClientConVar("garrycraft_debug", "0", false, false, "Affiche la pose reçue")
+local cvDebug = CreateClientConVar("garrycraft_debug", "0", false, false, "Shows the received pose")
 local cvOverlay = CreateClientConVar("garrycraft_overlay", "1", false, false,
-    "1 = n'afficher que les objets sur fond magenta (superposition sur Minecraft)")
+    "1 = only draw objects on the key color background (overlay on Minecraft)")
 
--- Deux sources de pose écrites par Minecraft :
---   pose.txt       : la pose de l'image que Minecraft est en train de dessiner (la plus récente) ;
---   pose_frame.txt : la pose de la dernière image envoyée au compositeur (une ou deux images plus
---                    ancienne, car la copie de l'image est asynchrone).
--- Quand le compositeur est actif, on dessine avec pose_frame.txt et on écrit son numéro dans
--- render_seq.txt : le compositeur affiche alors exactement l'image Minecraft de cette pose, et les
--- objets de GMod restent collés au monde même en tournant vite.
+-- Two pose sources written by Minecraft:
+--   pose.txt       : the pose of the frame Minecraft is drawing right now (the most recent);
+--   pose_frame.txt : the pose of the last frame sent to the compositor (one or two frames
+--                    older, because the frame copy is asynchronous).
+-- When the compositor is active, we draw with pose_frame.txt and write its number to
+-- render_seq.txt: the compositor then shows exactly the Minecraft frame of that pose, and the
+-- GMod objects stay glued to the world even when turning fast.
 local FRAME_FILE = "garrycraft/pose_frame.txt"
 local frameSeq, frameFreshAt = -1, 0
 
@@ -53,11 +53,11 @@ local function parsePose(s)
     return p, seq
 end
 
-local compositorActive = false -- le compositeur (ReShade) met l'image de Minecraft dans GMod
+local compositorActive = false -- the compositor (ReShade) puts the Minecraft image into GMod
 function GC.CompositorActive() return compositorActive end
 
 local function readPose()
-    -- Pose de l'image du compositeur, si elle avance (compositeur actif).
+    -- Pose of the compositor frame, if it moves forward (compositor active).
     local fp, fseq = parsePose(GC.ReadData(FRAME_FILE))
     if fp and fseq ~= frameSeq then
         if frameSeq ~= -1 then frameFreshAt = RealTime() end
@@ -73,14 +73,14 @@ local function readPose()
         local bad
         p, seq = parsePose(GC.ReadData(POSE_FILE))
         if not p then
-            -- Ligne incomplète (en cours d'écriture) ou d'une autre version du mod : ignorée.
-            -- Si ça dure, c'est que les versions ne correspondent pas : on le note une fois.
+            -- Incomplete line (being written) or from another mod version: ignored.
+            -- If it lasts, the versions do not match: we log it once.
             bad = seq
             badLines = badLines + 1
             if badLines == 200 then
                 local fields = type(bad) == "table" and bad or {}
-                log("Ligne de Minecraft illisible (" .. #fields .. " champs, " .. tostring(fields[1]) ..
-                    ") : le mod Minecraft et l'addon GMod ne sont peut-être pas de la même version")
+                log("Unreadable Minecraft line (" .. #fields .. " fields, " .. tostring(fields[1]) ..
+                    "): the Minecraft mod and the GMod addon may not be the same version")
             end
             return
         end
@@ -88,18 +88,18 @@ local function readPose()
     badLines = 0
 
     if lastSeq == -1 then
-        -- Première lecture : ce fichier peut dater d'une ancienne session de Minecraft.
-        -- On attend qu'il change pour considérer Minecraft comme actif.
+        -- First read: this file may come from an old Minecraft session.
+        -- We wait for it to change before treating Minecraft as active.
         lastSeq = seq
         return
     end
     if seq ~= lastSeq then
         if seq + 600 < lastSeq then
-            -- Le numéro repart de zéro : Minecraft a été relancé. Les compteurs aussi.
+            -- The number restarts from zero: Minecraft was restarted. So are the counters.
             seenSpawn, seenClear, seenSecondary, seenWheel, seenSlot = nil, nil, nil, nil, nil
-            log("Minecraft a été relancé : compteurs remis à zéro")
+            log("Minecraft was restarted: counters reset")
         elseif seq < lastSeq then
-            return -- pose un peu plus ancienne (changement de source) : on garde la nôtre
+            return -- slightly older pose (source change): we keep ours
         end
         lastSeq = seq
         lastFresh = RealTime()
@@ -119,7 +119,7 @@ local function readPose()
         crouch = bit.band(v[29], 1) ~= 0, onGround = bit.band(v[29], 2) ~= 0, flying = bit.band(v[29], 4) ~= 0 }
 end
 
--- Pour les autres scripts du client (attraper les mobs, etc.).
+-- For the other client scripts (grabbing mobs, etc.).
 function GC.ClientPose() return pose end
 function GC.ClientActive()
     return pose ~= nil and RealTime() - lastFresh < STALE_AFTER and GC.Base() ~= nil
@@ -141,7 +141,7 @@ local function cameraAngles()
     return Angle(pose.pitch, -(pose.yaw + 90), 0)
 end
 
--- Minecraft donne un champ de vision vertical ; CalcView attend l'horizontal d'un écran 4:3.
+-- Minecraft gives a vertical field of view; CalcView expects the horizontal one of a 4:3 screen.
 GC.CameraPos = cameraPos
 GC.CameraAngles = cameraAngles
 
@@ -149,19 +149,19 @@ local function calcViewFov(vfov)
     return math.deg(2 * math.atan(math.tan(math.rad(vfov) / 2) * 4 / 3))
 end
 
--- Touches G et H de Minecraft : on compare les compteurs reçus à ceux déjà traités.
+-- Minecraft G and H keys: we compare the received counters with the ones already handled.
 local function handleKeys()
     if seenSpawn == nil then
         seenSpawn, seenClear = pose.spawn, pose.clear
         seenSecondary, seenWheel, seenSlot = pose.secondary, pose.wheel, pose.slotCount
-        log("Compteurs de départ : G=" .. seenSpawn .. " H=" .. seenClear)
+        log("Starting counters: G=" .. seenSpawn .. " H=" .. seenClear)
         return
     end
     if pose.spawn < seenSpawn or pose.clear < seenClear or pose.secondary < seenSecondary
         or pose.slotCount < seenSlot then
         seenSpawn, seenClear = pose.spawn, pose.clear
         seenSecondary, seenWheel, seenSlot = pose.secondary, pose.wheel, pose.slotCount
-        log("Compteurs de Minecraft repartis de zéro : G=" .. seenSpawn)
+        log("Minecraft counters restarted from zero: G=" .. seenSpawn)
     end
     if pose.spawn > seenSpawn then
         seenSpawn = pose.spawn
@@ -170,48 +170,48 @@ local function handleKeys()
         net.WriteVector(cameraPos() + ang:Forward() * SPAWN_DISTANCE * GC.SCALE)
         net.WriteFloat(ang.y)
         net.SendToServer()
-        log("Touche G n°" .. seenSpawn .. " reçue de Minecraft, demande envoyée au serveur")
+        log("G key #" .. seenSpawn .. " received from Minecraft, request sent to the server")
     end
-    -- Menu Q : Minecraft donne la main à GMod pendant que Q est maintenu ; on ouvre le vrai menu.
+    -- Q menu: Minecraft hands control to GMod while Q is held; we open the real menu.
     if pose.menu ~= menuOpen then
         menuOpen = pose.menu
         if IsValid(g_SpawnMenu) then
             if menuOpen then g_SpawnMenu:Open() else g_SpawnMenu:Close() end
         end
-        log(menuOpen and "Menu Q ouvert" or "Menu Q fermé")
+        log(menuOpen and "Q menu opened" or "Q menu closed")
     end
 
-    -- Mode armes (touche X dans Minecraft) : le serveur donne les armes de GMod et sort le Physgun.
+    -- Weapons mode (X key in Minecraft): the server gives the GMod weapons and takes out the Physgun.
     if pose.physgun ~= physgunOn then
         physgunOn = pose.physgun
         net.Start("garrycraft_physgun")
         net.WriteBool(physgunOn)
         net.SendToServer()
-        log(physgunOn and "Mode armes GMod activé" or "Mode armes GMod désactivé")
+        log(physgunOn and "GMod weapons mode on" or "GMod weapons mode off")
     end
     if pose.clear > seenClear then
         seenClear = pose.clear
         net.Start("garrycraft_clear")
         net.SendToServer()
-        log("Touche H reçue de Minecraft, nettoyage demandé")
+        log("H key received from Minecraft, cleanup requested")
     end
 end
 
--- Étape 3 : maillage du terrain, pour cacher les objets derrière les blocs Minecraft.
+-- Step 3: terrain mesh, to hide objects behind Minecraft blocks.
 local terrainMeshes = {}
 local terrainSeq
--- $nocull : les deux faces en un seul passage (deux fois moins de dessins qu'avant).
+-- $nocull: both faces in a single pass (half as many draws as before).
 local depthMaterial = CreateMaterial("garrycraft_depth2", "UnlitGeneric", {
     ["$basetexture"] = "color/white",
     ["$nocull"] = 1,
 })
 
-local clearFarMeshes -- plus bas (terrain lointain)
+local clearFarMeshes -- further down (far terrain)
 local farSeqClient
--- Zone détaillée en morceaux de 8 x 8 colonnes : seuls les morceaux dont les blocs (ou ceux de leur
--- bordure) changent sont refaits.
+-- Detailed zone in chunks of 8 x 8 columns: only the chunks whose blocks (or those of their
+-- border) change are rebuilt.
 local NEAR_CHUNK = 8
-local nearMeshes = {} -- clé "minX minY minZ cx cz" -> { meshes, sig }
+local nearMeshes = {} -- key "minX minY minZ cx cz" -> { meshes, sig }
 
 local function nearSig(t, x0, z0, x1, z1)
     local parts = {}
@@ -222,7 +222,7 @@ local function nearSig(t, x0, z0, x1, z1)
         for z = bz0, bz1 - 1 do
             local i = 1 + z * t.sx + y * t.sx * t.sz
             parts[#parts + 1] = string.sub(t.data, i + bx0, i + bx1 - 1)
-            -- Formes des blocs partiels de la rangée (porte ouverte / fermée...).
+            -- Shapes of the partial blocks in the row (open / closed door...).
             for x = math.max(x0, bx0), math.min(x1, bx1) - 1 do
                 local sh = shapes[i + x]
                 if sh then parts[#parts + 1] = "|" .. x .. ":" .. sh.text end
@@ -232,9 +232,9 @@ local function nearSig(t, x0, z0, x1, z1)
     return table.concat(parts)
 end
 
--- Le compositeur écrit la vraie profondeur de Minecraft : les maillages de profondeur du
--- terrain ne sont alors jamais dessinés. On ne les construit pas (gros gain d'images par seconde
--- dans les maps chargées : villes, forêts...), on garde seulement les données des blocs.
+-- The compositor writes Minecraft's real depth: the terrain depth meshes are then
+-- never drawn. We do not build them (a big frame rate gain
+-- in heavy maps: cities, forests...), we only keep the block data.
 local function depthFromCompositor()
     return GarryCraftLink and GarryCraftLink.DepthActive and GarryCraftLink.DepthActive() or false
 end
@@ -246,7 +246,7 @@ local function rebuildTerrainMesh()
     local t = GC.ReadTerrain()
     local skip = depthFromCompositor()
     if not skip and meshesSkipped then
-        -- Le compositeur ne donne plus la profondeur : on reconstruit tout de suite.
+        -- The compositor no longer provides depth: we rebuild right away.
         meshesSkipped = false
         t = t or GC.ClientTerrain
         farSeqClient = nil
@@ -257,8 +257,8 @@ local function rebuildTerrainMesh()
     terrainSeq = t.seq
     local old = GC.ClientTerrain
     if old and old ~= t and (old.ox ~= t.ox or old.oy ~= t.oy or old.oz ~= t.oz) then clearFarMeshes() end
-    GC.ClientTerrain = t -- utilisé aussi pour les impacts de balles (garrycraft_impacts.lua)
-    farSeqClient = nil -- le terrain lointain se recale autour de la nouvelle zone détaillée
+    GC.ClientTerrain = t -- also used for bullet impacts (garrycraft_impacts.lua)
+    farSeqClient = nil -- the far terrain re-centers around the new detailed zone
     if skip then
         if not meshesSkipped then
             meshesSkipped = true
@@ -270,16 +270,16 @@ local function rebuildTerrainMesh()
     end
 
     local seen = {}
-    -- Morceaux alignés sur la grille du monde : quand la zone se déplace de quelques blocs, les
-    -- morceaux intérieurs gardent leur maillage.
+    -- Chunks aligned on the world grid: when the zone moves by a few blocks, the
+    -- inner chunks keep their mesh.
     for wz = math.floor(t.minZ / NEAR_CHUNK) * NEAR_CHUNK, t.minZ + t.sz - 1, NEAR_CHUNK do
         for wx = math.floor(t.minX / NEAR_CHUNK) * NEAR_CHUNK, t.minX + t.sx - 1, NEAR_CHUNK do
             local x0, z0 = math.max(0, wx - t.minX), math.max(0, wz - t.minZ)
             local x1, z1 = math.min(t.sx, wx + NEAR_CHUNK - t.minX), math.min(t.sz, wz + NEAR_CHUNK - t.minZ)
             local key = wx .. " " .. wz .. " " .. t.ox .. " " .. t.oy .. " " .. t.oz
             seen[key] = true
-            -- Signature en coordonnées absolues : un morceau intérieur reste identique quand la
-            -- zone glisse à l'horizontale.
+            -- Signature in absolute coordinates: an inner chunk stays identical when the
+            -- zone slides horizontally.
             local sig = t.minY .. " " .. (t.minX + x0) .. " " .. (t.minZ + z0) .. " " .. (t.minX + x1) .. " "
                 .. (t.minZ + z1) .. " " .. (x0 > 0 and 1 or 0) .. (z0 > 0 and 1 or 0)
                 .. (x1 < t.sx and 1 or 0) .. (z1 < t.sz and 1 or 0) .. " " .. nearSig(t, x0, z0, x1, z1)
@@ -288,7 +288,7 @@ local function rebuildTerrainMesh()
                 if m then for _, mesh in ipairs(m.meshes) do mesh:Destroy() end end
                 local tris = GC.TerrainTriangles(t, base, x0, z0, x1, z1)
                 local meshes = {}
-                local CHUNK = 30000 -- sommets par maillage (multiple de 3)
+                local CHUNK = 30000 -- vertices per mesh (multiple of 3)
                 for first = 1, #tris, CHUNK do
                     local verts = {}
                     for i = first, math.min(first + CHUNK - 1, #tris) do
@@ -314,10 +314,10 @@ local function rebuildTerrainMesh()
     end
 end
 
--- Terrain lointain (au-delà de la zone détaillée) : surface du sol en profondeur seule, pour que
--- les objets GMod soient cachés derrière les collines lointaines. Un maillage par morceau de
--- 16 x 16 colonnes, refait seulement quand ce morceau (ou sa bordure) change, quelques-uns par image.
-local farMeshes = {} -- clé -> { mesh, sig }
+-- Far terrain (beyond the detailed zone): depth-only ground surface, so that
+-- GMod objects are hidden behind distant hills. One mesh per chunk of
+-- 16 x 16 columns, rebuilt only when that chunk (or its border) changes, a few per frame.
+local farMeshes = {} -- key -> { mesh, sig }
 local farPending = {}
 local FAR_MESHES_PER_FRAME = 16
 
@@ -334,7 +334,7 @@ local function farChunkTris(f, chunk, base)
         local x1, z1, x2, z2, y = r[1], r[2], r[3], r[4], r[5]
         quad({ x1, y, z1 }, { x2, y, z1 }, { x2, y, z2 }, { x1, y, z2 })
     end
-    -- Parois : chaque colonne plus haute que sa voisine porte la paroi entre les deux.
+    -- Walls: each column higher than its neighbor carries the wall between the two.
     for lz = 0, C - 1 do
         for lx = 0, C - 1 do
             local top = chunk.grid[lx + lz * C]
@@ -354,7 +354,7 @@ local function farChunkTris(f, chunk, base)
     return verts
 end
 
--- Signature d'un morceau avec sa bordure (les parois dépendent des colonnes voisines).
+-- Signature of a chunk with its border (the walls depend on the neighboring columns).
 local function farBorderSig(f, chunk)
     local C = GC.FAR_CHUNK
     local parts = {}
@@ -376,11 +376,11 @@ local function readFarTerrain()
     local f = GC.ReadFarTerrain()
     local t = GC.ClientTerrain
     if not f or f.seq == farSeqClient or not t then return end
-    if f.ox ~= t.ox or f.oy ~= t.oy or f.oz ~= t.oz then return end -- ancien monde
+    if f.ox ~= t.ox or f.oy ~= t.oy or f.oz ~= t.oz then return end -- old world
     farSeqClient = f.seq
-    f.exclude = { t.minX, t.minZ, t.minX + t.sx, t.minZ + t.sz } -- déjà dessiné bloc par bloc
+    f.exclude = { t.minX, t.minZ, t.minX + t.sx, t.minZ + t.sz } -- already drawn block by block
     GC.ClientFarTerrain = f
-    if meshesSkipped then return end -- profondeur donnée par le compositeur : pas de maillages
+    if meshesSkipped then return end -- depth provided by the compositor: no meshes
     local C = GC.FAR_CHUNK
     local seen, pending = {}, {}
     for cx = math.floor(f.minX / C), math.floor((f.minX + f.size - 1) / C) do
@@ -424,10 +424,10 @@ local function buildFarMeshes()
     end
 end
 
--- Lecture de la pose, des touches et du terrain à chaque image, indépendamment du rendu.
+-- Reads the pose, the keys and the terrain every frame, independently of rendering.
 local wasActive
 local nextTerrain, nextCamPos, nextAliveWrite = 0, 0, 0
--- Ce que vise le joueur de près (hors terrain et boîtes de mobs Minecraft).
+-- What the player is aiming at up close (excluding the terrain and Minecraft mob boxes).
 local function aimTrace(reach)
     local start = cameraPos()
     return GC.RawTraceLine({
@@ -441,17 +441,17 @@ local function aimTrace(reach)
     })
 end
 
--- Fichier vehicle.txt pour Minecraft : « GV3 seq auVolant viseUtilisable viseObjet [x y z] ».
---   auVolant : le joueur Minecraft est placé aux yeux du conducteur à chaque image ;
---   viseUtilisable : on vise de près un véhicule, un bouton, un objet ou un PNJ, et la touche E
---   sert alors à GMod (« utiliser ») au lieu d'ouvrir l'inventaire ;
---   viseObjet : on vise un objet GMod qu'un clic droit (main Minecraft) met dans l'inventaire.
+-- vehicle.txt file for Minecraft: "GV3 seq driving aimUsable aimProp [x y z]".
+--   driving   : the Minecraft player is placed at the driver's eyes every frame;
+--   aimUsable : aiming up close at a vehicle, a button, an object or an NPC, and the E key
+--               then goes to GMod ("use") instead of opening the inventory;
+--   aimProp   : aiming at a GMod object that a right click (Minecraft hand) puts into the inventory.
 local vehicleSeq, lastVehicleLine, wasDriving, wasBody = 0, nil, false, false
 
--- Vue calculée par les addons (CalcView de MGSV...) : capturée au passage pour la donner à
--- Minecraft en mode corps GMod. Chaque CalcView d'addon est enveloppé une fois.
+-- View computed by addons (MGSV CalcView...): captured on the way to hand it to
+-- Minecraft in GMod body mode. Each addon CalcView is wrapped once.
 local addonView, addonViewFrame = nil, 0
-local addonFeet, addonViewTime, lastSentViewTime -- pieds et heure de la dernière vue capturée
+local addonFeet, addonViewTime, lastSentViewTime -- feet and time of the last captured view
 local wrappedViews = setmetatable({}, { __mode = "k" })
 local function wrapAddonViews()
     local t = hook.GetTable().CalcView
@@ -468,8 +468,8 @@ local function wrapAddonViews()
             local w = function(...)
                 local r = orig(...)
                 if istable(r) and isvector(r.origin) then
-                    -- Pieds et caméra pris au même instant, avec l'heure : Minecraft les rejoue
-                    -- en douceur (interpolation), quelle que soit la cadence de chaque jeu.
+                    -- Feet and camera taken at the same instant, with the time: Minecraft replays them
+                    -- smoothly (interpolation), whatever the frame rate of each game.
                     addonView, addonViewFrame = r, FrameNumber()
                     local me = LocalPlayer()
                     addonFeet = IsValid(me) and me:GetPos() or nil
@@ -494,25 +494,25 @@ local function writeVehicle()
         local ent = tr.Entity
         local valid = IsValid(ent) and ent:GetClass() ~= "garrycraft_terrain"
         aim = valid and tr.Fraction * 4.5 * GC.SCALE <= 90
-        -- Objet GMod qu'on peut ramasser dans l'inventaire Minecraft (clic droit, main Minecraft).
+        -- GMod object that can be picked up into the Minecraft inventory (right click, Minecraft hand).
         aimProp = valid and (ent:GetClass() == "prop_physics" or ent:GetClass() == "garrycraft_block")
     end
     local state = (driving and "1" or body and "2" or "0") .. " " .. (aim and "1" or "0") .. " "
         .. (aimProp and "1" or "0")
-    if not driving and not body and state == lastVehicleLine then return end -- rien de nouveau
+    if not driving and not body and state == lastVehicleLine then return end -- nothing new
     vehicleSeq = vehicleSeq + 1
     local line = "GV3 " .. vehicleSeq .. " " .. state
     if driving then
         local x, y, z = GC.ToMinecraft(GC.Base(), ply:EyePos(), pose.ox, pose.oy, pose.oz)
         line = line .. string.format(" %.4f %.4f %.4f", x, y, z)
     elseif body then
-        -- Mode corps GMod : les pieds du joueur GMod, la caméra de l'addon (à l'épaule...) et
-        -- l'heure (SysTime) de cet instant.
+        -- GMod body mode: the GMod player's feet, the addon camera (over the shoulder...) and
+        -- the time (SysTime) of that instant.
         local fresh = addonView and FrameNumber() - addonViewFrame < 30 and addonFeet
         local feet = fresh and addonFeet or ply:GetPos()
         local camPos = fresh and addonView.origin or ply:EyePos()
         local t = fresh and addonViewTime or SysTime()
-        if t == lastSentViewTime then return end -- pas de nouvelle image : rien à envoyer
+        if t == lastSentViewTime then return end -- no new frame: nothing to send
         lastSentViewTime = t
         local x, y, z = GC.ToMinecraft(GC.Base(), feet, pose.ox, pose.oy, pose.oz)
         local cx, cy, cz = GC.ToMinecraft(GC.Base(), camPos, pose.ox, pose.oy, pose.oz)
@@ -521,19 +521,19 @@ local function writeVehicle()
     GC.WriteData("garrycraft/vehicle.txt", line .. "\n")
     if driving ~= wasDriving then
         wasDriving = driving
-        log(driving and "Au volant (ZQSD, espace = frein, Maj = turbo, E = descendre)"
-            or "Descendu du véhicule")
+        log(driving and "Driving (WASD, space = handbrake, Shift = boost, E = get out)"
+            or "Got out of the vehicle")
     end
     if body ~= wasBody then
         wasBody = body
-        log(body and "Mode corps GMod (arme qui pilote le corps : " .. tostring(IsValid(ply:GetActiveWeapon())
-            and ply:GetActiveWeapon():GetClass()) .. ")" or "Fin du mode corps GMod")
+        log(body and "GMod body mode (weapon driving the body: " .. tostring(IsValid(ply:GetActiveWeapon())
+            and ply:GetActiveWeapon():GetClass()) .. ")" or "GMod body mode off")
     end
     lastVehicleLine = state
 end
 
--- Coups de la main Minecraft (mode armes coupé, touche X) : pioche, hache, épée... frappent
--- les objets et PNJ de GMod visés, 4 fois par seconde tant que le clic est maintenu.
+-- Minecraft hand hits (weapons mode off, X key): pickaxe, axe, sword... hit
+-- the aimed GMod objects and NPCs, 4 times per second while the click is held.
 local nextMine = 0
 local function mineWithMinecraftHand()
     if pose.physgun or bit.band(pose.keys or 0, 128) == 0 then
@@ -557,16 +557,16 @@ hook.Add("Think", "GarryCraft_ReadPose", function()
     readPose()
     if active() ~= wasActive then
         wasActive = active()
-        log(wasActive and "Minecraft détecté, la caméra suit" or "Plus de nouvelles de Minecraft")
+        log(wasActive and "Minecraft detected, the camera follows" or "No more news from Minecraft")
     end
     if not active() or not IsValid(LocalPlayer()) then return end
-    -- En solo, le menu Échap met GMod en pause : plus rien ne tombe. On le referme.
+    -- In single player, the Escape menu pauses GMod: nothing falls anymore. We close it.
     if gui.IsGameUIVisible() then gui.HideGameUI() end
     handleKeys()
 
     local now = RealTime()
-    -- Signal pour le mod Minecraft : « GMod est en jeu et suit la caméra ». Tant qu'il n'est
-    -- pas là (menu principal, chargement), Minecraft laisse la fenêtre de GMod normale et cliquable.
+    -- Signal for the Minecraft mod: "GMod is in game and follows the camera". As long as it is
+    -- missing (main menu, loading), Minecraft leaves the GMod window normal and clickable.
     writeVehicle()
     mineWithMinecraftHand()
     if now > nextAliveWrite then
@@ -579,28 +579,28 @@ hook.Add("Think", "GarryCraft_ReadPose", function()
         readFarTerrain()
     end
     if now > nextCamPos then
-        nextCamPos = now + 1 / 66 -- à chaque tick : le Physgun tire depuis les yeux du joueur
+        nextCamPos = now + 1 / 66 -- every tick: the Physgun fires from the player's eyes
         net.Start("garrycraft_campos")
-        -- Le joueur GMod est placé aux yeux du personnage : la caméra en vue à la première personne,
-        -- la tête du corps Minecraft en vue à la troisième personne (sinon la lueur de son arme et
-        -- le départ de ses tirs flotteraient près de la caméra, derrière le personnage).
+        -- The GMod player is placed at the character's eyes: the camera in first-person view,
+        -- the head of the Minecraft body in third-person view (otherwise its weapon glow and
+        -- the origin of its shots would float near the camera, behind the character).
         local eye = cameraPos()
         if not pose.firstPerson and pose.bodyX then
             eye = GC.ToSource(GC.Base(), pose.bodyX, pose.bodyY, pose.bodyZ, pose.ox, pose.oy, pose.oz)
-                + Vector(0, 0, 64) -- pieds exactement sur ceux du corps Minecraft
+                + Vector(0, 0, 64) -- feet exactly on those of the Minecraft body
         end
         net.WriteVector(eye)
         net.SendToServer()
     end
 end)
 
--- Choix d'arme : réplique du sélecteur de GMod / Half-Life 2 (cases 1 à 6 en haut de l'écran,
--- icône jaune de l'arme). Molette ou touches 1 à 6 pour choisir, clic gauche pour confirmer.
--- (Les commandes du vrai sélecteur, invnext / slot1..., sont bloquées pour les addons.)
-local SELECTION_TIMEOUT = 3 -- secondes sans action : le sélecteur se referme sans changer d'arme
+-- Weapon selection: replica of the GMod / Half-Life 2 selector (slots 1 to 6 at the top of the
+-- screen, yellow weapon icon). Wheel or keys 1 to 6 to choose, left click to confirm.
+-- (The commands of the real selector, invnext / slot1..., are blocked for addons.)
+local SELECTION_TIMEOUT = 3 -- seconds without input: the selector closes without switching weapons
 local selectingUntil = 0
-local selected -- arme en surbrillance dans le sélecteur
-local confirming = false -- clic gauche utilisé pour confirmer : ne pas tirer tant qu'il est tenu
+local selected -- weapon highlighted in the selector
+local confirming = false -- left click used to confirm: do not fire while it is held
 
 local function sortedWeapons(ply)
     local list = ply:GetWeapons()
@@ -651,7 +651,7 @@ local function selectSlot(slot)
     surface.PlaySound("common/wpn_moveselect.wav")
 end
 
--- Icônes : la police d'icônes de Half-Life 2 pour ses armes, l'icône propre aux autres (Tool Gun...).
+-- Icons: the Half-Life 2 icon font for its weapons, their own icon for the others (Tool Gun...).
 surface.CreateFont("GarryCraft_WeaponIcons", { font = "HalfLife2", size = 96, weight = 0,
     antialias = true, additive = true })
 surface.CreateFont("GarryCraft_WeaponName", { font = "Verdana", size = 14, weight = 700 })
@@ -663,7 +663,7 @@ local HL2_ICONS = {
     weapon_slam = "o", weapon_physgun = "h",
 }
 local YELLOW = Color(255, 220, 0)
--- Couleurs opaques : une couleur semi-transparente se mélangerait au fond et deviendrait sombre.
+-- Opaque colors: a semi-transparent color would blend with the background and turn dark.
 local BOX, BOX_SELECTED = Color(48, 58, 70), Color(62, 78, 96)
 
 local function drawIcon(wep, x, y, w, h)
@@ -716,12 +716,12 @@ local function drawWeaponSelection()
     end
 end
 
--- Les commandes envoyées au serveur GMod reprennent la visée et les touches de Minecraft :
--- ce sont les vraies armes de GMod qui tirent, attrapent, soudent...
+-- The commands sent to the GMod server carry Minecraft's aim and keys:
+-- the real GMod weapons are the ones that shoot, grab, weld...
 local secondaryUntil = 0
 local flashHeld = false
-local pendingWeapon, pendingUntil = nil, 0 -- arme confirmée, pas encore en main
--- Touches envoyées par Minecraft (positions physiques, ZQSD en AZERTY).
+local pendingWeapon, pendingUntil = nil, 0 -- confirmed weapon, not in hand yet
+-- Keys sent by Minecraft (physical positions, ZQSD on AZERTY = WASD on QWERTY).
 local KEY_FORWARD, KEY_BACK, KEY_LEFT, KEY_RIGHT = 1, 2, 4, 8
 local KEY_JUMP, KEY_SPEED, KEY_USE = 16, 32, 64
 local function keyHeld(bit_) return bit.band(pose.keys or 0, bit_) ~= 0 end
@@ -730,13 +730,13 @@ hook.Add("CreateMove", "GarryCraft_Input", function(cmd)
     if not active() then return end
     cmd:ClearMovement()
     local buttons = 0
-    -- E (quand on vise quelque chose d'utilisable) ou V : « utiliser » de GMod.
+    -- E (when aiming at something usable) or V: GMod "use".
     if keyHeld(KEY_USE) then buttons = bit.bor(buttons, IN_USE) end
 
     local ply = LocalPlayer()
     if IsValid(ply) and ply:InVehicle() then
-        -- Au volant : ZQSD conduisent, espace = frein à main, Maj = turbo, clic = arme du véhicule,
-        -- E = descendre.
+        -- Driving: WASD steer, space = handbrake, Shift = boost, click = vehicle weapon,
+        -- E = get out.
         local fwd, side = 0, 0
         if keyHeld(KEY_FORWARD) then buttons = bit.bor(buttons, IN_FORWARD) fwd = fwd + 10000 end
         if keyHeld(KEY_BACK) then buttons = bit.bor(buttons, IN_BACK) fwd = fwd - 10000 end
@@ -747,7 +747,7 @@ hook.Add("CreateMove", "GarryCraft_Input", function(cmd)
         if pose.attack then buttons = bit.bor(buttons, IN_ATTACK) end
         cmd:SetForwardMove(fwd)
         cmd:SetSideMove(side)
-        -- Dans un véhicule, les angles de vue sont relatifs au véhicule.
+        -- In a vehicle, the view angles are relative to the vehicle.
         local veh = ply:GetVehicle()
         local ang = cameraAngles()
         if IsValid(veh) then
@@ -760,8 +760,8 @@ hook.Add("CreateMove", "GarryCraft_Input", function(cmd)
     end
     cmd:SetViewAngles(cameraAngles())
     if GC.BodyMode(ply) then
-        -- Mode corps GMod : les touches de Minecraft font marcher le joueur GMod. Espace = saut,
-        -- Maj = s'accroupir (maintenir : à plat ventre selon l'addon), Ctrl = sprint, Alt = marcher.
+        -- GMod body mode: the Minecraft keys make the GMod player walk. Space = jump,
+        -- Shift = crouch (hold: prone, depending on the addon), Ctrl = sprint, Alt = walk.
         local fwd, side = 0, 0
         if keyHeld(KEY_FORWARD) then buttons = bit.bor(buttons, IN_FORWARD) fwd = fwd + 10000 end
         if keyHeld(KEY_BACK) then buttons = bit.bor(buttons, IN_BACK) fwd = fwd - 10000 end
@@ -779,14 +779,14 @@ hook.Add("CreateMove", "GarryCraft_Input", function(cmd)
         if pose.reload then buttons = bit.bor(buttons, IN_RELOAD) end
         if seenSecondary and pose.secondary > seenSecondary then
             seenSecondary = pose.secondary
-            secondaryUntil = RealTime() + 0.1 -- un appui bref, sur quelques ticks
+            secondaryUntil = RealTime() + 0.1 -- a short press, over a few ticks
         end
         if RealTime() < secondaryUntil then buttons = bit.bor(buttons, IN_ATTACK2) end
-        -- Clic droit maintenu (viser avec les armes des addons, zoom...) : bit 20 des touches.
+        -- Right click held (aiming with addon weapons, zoom...): bit 20 of the keys.
         if keyHeld(1048576) then buttons = bit.bor(buttons, IN_ATTACK2) end
-        -- F : lampe torche (impulsion 100 de Source), une fois par appui.
-        -- Comme une vraie touche liée à « impulse 100 » : les addons qui l'interceptent
-        -- (PlayerBindPress : MGSV change d'épaule...) la reçoivent ; sinon, lampe torche.
+        -- F: flashlight (Source impulse 100), once per press.
+        -- Like a real key bound to "impulse 100": addons that intercept it
+        -- (PlayerBindPress: MGSV switches shoulders...) receive it; otherwise, flashlight.
         local fDown = keyHeld(2097152)
         if fDown and not flashHeld and hook.Run("PlayerBindPress", ply, "impulse 100", true, KEY_F) ~= true then
             cmd:SetImpulse(100)
@@ -800,13 +800,13 @@ hook.Add("CreateMove", "GarryCraft_Input", function(cmd)
             local delta = pose.wheel - seenWheel
             seenWheel = pose.wheel
             if holdingWithPhysgun then
-                cmd:SetMouseWheel(delta) -- rapprocher / éloigner l'objet tenu
+                cmd:SetMouseWheel(delta) -- move the held object closer / further
             elseif hook.Run("PlayerBindPress", ply, delta > 0 and "invprev" or "invnext", true,
                     delta > 0 and MOUSE_WHEEL_UP or MOUSE_WHEEL_DOWN) == true then
-                -- Un addon a pris la molette (MGSV : pistolet, fusil, sniper), comme dans GMod.
-                -- Les touches 1 à 6 gardent le sélecteur de GMod.
+                -- An addon took the wheel (MGSV: pistol, rifle, sniper), as in GMod.
+                -- Keys 1 to 6 keep the GMod selector.
             else
-                moveSelection(-delta) -- molette vers le haut = arme précédente, comme dans GMod
+                moveSelection(-delta) -- wheel up = previous weapon, as in GMod
             end
         end
         if seenSlot and pose.slotCount > seenSlot then
@@ -814,15 +814,15 @@ hook.Add("CreateMove", "GarryCraft_Input", function(cmd)
             selectSlot(math.Clamp(pose.slot, 1, 6))
         end
 
-        -- Sélecteur ouvert : le clic gauche confirme l'arme au lieu de tirer.
+        -- Selector open: the left click confirms the weapon instead of firing.
         if pose.attack and not confirming and RealTime() < selectingUntil and IsValid(selected) then
             confirming = true
             pendingWeapon, pendingUntil = selected, RealTime() + 1
             selectingUntil = 0
             surface.PlaySound("common/wpn_hudoff.wav")
         end
-        -- Toutes les commandes ne partent pas au serveur (une par tick, pas une par image) :
-        -- on redemande l'arme sur chaque commande envoyée jusqu'à l'avoir vraiment en main.
+        -- Not every command reaches the server (one per tick, not one per frame):
+        -- we ask for the weapon again on every sent command until it is really in hand.
         if IsValid(pendingWeapon) and RealTime() < pendingUntil then
             if wep == pendingWeapon then
                 pendingWeapon = nil
@@ -840,9 +840,9 @@ end)
 
 hook.Add("CalcView", "GarryCraft_Camera", function(ply, origin, angles, fov)
     if not active() then return end
-    if gui.IsGameUIVisible() then gui.HideGameUI() end -- au cas où Think est en pause
-    -- Mode corps GMod : la caméra de l'addon décide (elle est envoyée à Minecraft, qui dessine
-    -- depuis là ; la scène GMod est dessinée depuis la pose de Minecraft, donc au même endroit).
+    if gui.IsGameUIVisible() then gui.HideGameUI() end -- in case Think is paused
+    -- GMod body mode: the addon camera decides (it is sent to Minecraft, which draws
+    -- from there; the GMod scene is drawn from the Minecraft pose, so from the same place).
     if GC.BodyMode(ply) then return end
     return {
         origin = cameraPos(),
@@ -852,16 +852,16 @@ hook.Add("CalcView", "GarryCraft_Camera", function(ply, origin, angles, fov)
     }
 end)
 
--- L'arme en main suit exactement la caméra Minecraft.
+-- The weapon in hand follows the Minecraft camera exactly.
 hook.Add("CalcViewModelView", "GarryCraft_ViewModel", function(wep, vm, oldPos, oldAng, pos, ang)
     if active() then return cameraPos(), cameraAngles() end
 end)
 
--- Le terrain Minecraft n'écrit que la profondeur (aucune couleur) : ce qui est derrière un
--- bloc échoue au test de profondeur et n'est pas dessiné.
--- Les mobs Minecraft cachent aussi ce qui est derrière eux : une silhouette invisible (profondeur
--- seule) à la place de chacun, lue dans mobs.txt (20 fois par seconde). Pour les mobs debout
--- (zombie, squelette...) : un corps étroit et une tête ; pour les autres : leur boîte.
+-- The Minecraft terrain only writes depth (no color): whatever is behind a
+-- block fails the depth test and is not drawn.
+-- Minecraft mobs also hide what is behind them: an invisible silhouette (depth
+-- only) in place of each one, read from mobs.txt (20 times per second). For standing mobs
+-- (zombie, skeleton...): a narrow body and a head; for the others: their box.
 local mcMobs, nextMobsRead, lastMobsText = {}, 0, nil
 
 local function readMobsForDepth()
@@ -902,10 +902,10 @@ local function drawMobsDepth()
 end
 
 local function drawTerrainDepth()
-    -- Le compositeur a mis la vraie profondeur de Minecraft dans GMod (pixel par pixel : barrières,
-    -- feuilles, mobs...) : le masquage approximatif par blocs ne sert plus, il gênerait.
+    -- The compositor put Minecraft's real depth into GMod (pixel by pixel: fences,
+    -- leaves, mobs...): the approximate block masking is no longer needed, it would get in the way.
     if GarryCraftLink and GarryCraftLink.DepthActive and GarryCraftLink.DepthActive() then
-        buildFarMeshes() -- continue d'être tenu à jour, au cas où la profondeur s'arrêterait
+        buildFarMeshes() -- keeps being updated, in case the depth stops
         return
     end
     readMobsForDepth()
@@ -927,21 +927,21 @@ local function drawTerrainDepth()
     render.OverrideColorWriteEnable(false, true)
 end
 
--- Rendu : le moteur dessine toute sa scène (objets, armes, effets, explosions, rayons...),
--- sans post-traitement (le flou lumineux toucherait le fond).
+-- Rendering: the engine draws its whole scene (objects, weapons, effects, explosions, beams...),
+-- without post-processing (bloom would affect the background).
 --
--- Le fond est effacé avec une couleur clé presque noire (1, 0, 1). Avec le compositeur GarryCraft
--- (add-on ReShade installé dans GMod), chaque effacement à cette couleur est remplacé par l'image
--- du monde Minecraft : la fumée et les lueurs de GMod se mélangent alors au vrai Minecraft. Sans
--- lui, la fenêtre de GMod rend cette couleur transparente (méthode d'avant, ombres noires).
+-- The background is cleared with a near-black key color (1, 0, 1). With the GarryCraft compositor
+-- (ReShade add-on installed in GMod), each clear to this color is replaced by the image
+-- of the Minecraft world: GMod smoke and glows then blend with the real Minecraft. Without
+-- it, the GMod window makes this color transparent (the older method, black shadows).
 local KEY = { 1, 0, 1 }
--- Perspective identique à celle de Minecraft ---------------------------------------------------
--- L'image finale a le format de la fenêtre Minecraft (screen.txt), pas forcément celui de GMod
--- (qui peut tourner en 21:9). Et la façon dont GMod convertit le champ de vision dépend de
--- réglages internes. Plutôt que de deviner, on MESURE : pendant le rendu, deux points de test
--- (en haut et à droite, à mi-chemin du bord) sont projetés à l'écran ; on corrige le champ de vision
--- et le format jusqu'à ce qu'ils tombent exactement là où Minecraft les dessine.
-local mcAspect -- largeur / hauteur de l'image de Minecraft
+-- Same perspective as Minecraft -------------------------------------------------------------
+-- The final image has the aspect of the Minecraft window (screen.txt), not necessarily GMod's
+-- (which may run in 21:9). And the way GMod converts the field of view depends on
+-- internal settings. Rather than guessing, we MEASURE: during rendering, two test points
+-- (top and right, halfway to the edge) are projected to the screen; we correct the field of view
+-- and the aspect until they land exactly where Minecraft draws them.
+local mcAspect -- width / height of the Minecraft image
 local nextScreenRead = 0
 local fovCorr, aspectCorr = 1, 1
 local calibrated, nextCalib = false, 0
@@ -960,13 +960,13 @@ local function readScreen()
         if not mcAspect or math.abs(a - mcAspect) > 0.001 then
             mcAspect = a
             calibrated = false
-            log(string.format("Image Minecraft : %dx%d (GMod : %dx%d)", w, h, ScrW(), ScrH()))
+            log(string.format("Minecraft image: %dx%d (GMod: %dx%d)", w, h, ScrW(), ScrH()))
         end
     end
 end
 
 local function sceneFov()
-    -- Champ de vision horizontal « 4:3 » attendu par GMod, corrigé par la mesure.
+    -- Horizontal "4:3" field of view expected by GMod, corrected by the measurement.
     local t = math.tan(math.rad(pose.fov) / 2) * 4 / 3 * fovCorr
     return math.deg(2 * math.atan(t))
 end
@@ -985,19 +985,19 @@ local function calibrate()
     local ndcY = (h / 2 - up.y) / (h / 2)
     local ndcX = (right.x - w / 2) / (w / 2)
     if not (ndcY > 0.05 and ndcY < 2 and ndcX > 0.05 and ndcX < 2) then return end
-    local rY, rX = ndcY / 0.5, ndcX / 0.5 -- 1 = parfait
+    local rY, rX = ndcY / 0.5, ndcX / 0.5 -- 1 = perfect
     fovCorr = math.Clamp(fovCorr * math.Clamp(rY, 0.9, 1.1), 0.5, 2)
     aspectCorr = math.Clamp(aspectCorr * math.Clamp(rX / rY, 0.9, 1.1), 0.5, 2)
     if fovCorr <= 0.55 or fovCorr >= 1.9 or aspectCorr <= 0.55 or aspectCorr >= 1.9 then
-        -- La mesure ne converge pas : on revient au calcul direct et on arrête de mesurer.
+        -- The measurement does not converge: we go back to the direct computation and stop measuring.
         fovCorr, aspectCorr, calibrationOff = 1, 1, true
-        log("Mesure de la perspective impossible : calcul direct utilisé")
+        log("Perspective measurement impossible: using the direct computation")
         return
     end
     local good = math.abs(rY - 1) < 0.002 and math.abs(rX - 1) < 0.002
     if good and not calibrated then
         calibrated = true
-        log(string.format("Perspective calée sur Minecraft (champ de vision x%.3f, format x%.3f)",
+        log(string.format("Perspective matched to Minecraft (field of view x%.3f, aspect x%.3f)",
             fovCorr, aspectCorr))
     end
 end
@@ -1007,15 +1007,15 @@ local function sceneView()
     return {
         origin = cameraPos(), angles = cameraAngles(), fov = sceneFov(),
         aspect = (mcAspect or ScrW() / ScrH()) * aspectCorr,
-        -- znear / zfar : les mêmes que dans le compositeur (profondeur de Minecraft convertie).
+        -- znear / zfar: the same as in the compositor (converted Minecraft depth).
         x = 0, y = 0, w = ScrW(), h = ScrH(), znear = 2, zfar = 30000,
-        -- En vue à la troisième personne, pas d'arme « en main » : c'est le personnage qui la tient.
+        -- In third-person view, no weapon "in hand": the character holds it.
         drawhud = false, drawviewmodel = pose.physgun and pose.firstPerson,
         drawviewer = GC.DrawLocalPlayer and GC.DrawLocalPlayer() or false,
         drawmonitors = true,
-        -- Avec le compositeur, le fond est la vraie image de Minecraft : les effets plein écran des
-        -- addons (couleurs, flou, vision nocturne...) s'appliquent à toute l'image. Sans lui, ils
-        -- abîmeraient la couleur clé du fond : coupés.
+        -- With the compositor, the background is the real Minecraft image: addon full-screen
+        -- effects (colors, blur, night vision...) apply to the whole image. Without it, they
+        -- would damage the background key color: turned off.
         dopostprocess = compositorActive, bloomtone = false,
     }
 end
@@ -1025,8 +1025,8 @@ local screenFxDone = false
 hook.Add("RenderScreenspaceEffects", "GarryCraft_ScreenFxSeen", function() screenFxDone = true end)
 hook.Add("RenderScene", "GarryCraft_Scene", function()
     if not overlay() then return end
-    -- Pour le compositeur : la pose avec laquelle cette image est dessinée.
-    -- « F » à la suite : lampe torche allumée (le compositeur dessine son faisceau, comme dans GMod).
+    -- For the compositor: the pose this frame is drawn with.
+    -- "F" appended: flashlight on (the compositor draws its beam, as in GMod).
     local me = LocalPlayer()
     local flash = IsValid(me) and me:Alive() and me:FlashlightIsOn()
     local tag = tostring(pose.seq) .. (flash and " F" or "")
@@ -1039,7 +1039,7 @@ hook.Add("RenderScene", "GarryCraft_Scene", function()
     screenFxDone = false
     render.RenderView(sceneView())
     renderingScene = false
-    -- Effets plein écran des addons (hook RenderScreenspaceEffects), si la vue ne les a pas lancés.
+    -- Addon full-screen effects (RenderScreenspaceEffects hook), if the view did not run them.
     if compositorActive and not screenFxDone then
         screenFxDone = true
         hook.Run("RenderScreenspaceEffects")
@@ -1047,31 +1047,31 @@ hook.Add("RenderScene", "GarryCraft_Scene", function()
     return true
 end)
 
--- La map vient d'être dessinée : on l'efface (couleur et profondeur) avant les objets, puis on
--- écrit la profondeur du terrain Minecraft. Ciel et map disparaissent, tout le reste s'affiche.
+-- The map was just drawn: we clear it (color and depth) before the objects, then we
+-- write the Minecraft terrain depth. Sky and map disappear, everything else is shown.
 hook.Add("PreDrawOpaqueRenderables", "GarryCraft_ClearWorld", function(depth, skybox, skybox3d)
     if depth or skybox or skybox3d or not overlay() then return end
     render.Clear(KEY[1], KEY[2], KEY[3], 255, true, true)
     drawTerrainDepth()
 end)
 
--- Le brouillard teinterait le fond : on le coupe.
+-- Fog would tint the background: we turn it off.
 hook.Add("SetupWorldFog", "GarryCraft_NoFog", function()
     if not overlay() then return end
     render.FogMode(MATERIAL_FOG_NONE)
     return true
 end)
 
--- Les ombres assombriraient le fond, qui ne serait plus transparent : on les coupe.
+-- Shadows would darken the background, which would no longer be transparent: we turn them off.
 RunConsoleCommand("r_shadows", "0")
--- GMod coupe le son quand sa fenêtre n'est pas active, or c'est toujours Minecraft qui l'est :
--- réglé par snd_mute_losefocus 0 dans autoexec.cfg (la commande est bloquée pour les addons).
--- Pas de bulles d'aide de GMod par-dessus Minecraft.
+-- GMod mutes the sound when its window is not active, and Minecraft is always the active one:
+-- set by snd_mute_losefocus 0 in autoexec.cfg (the command is blocked for addons).
+-- No GMod tooltips on top of Minecraft.
 RunConsoleCommand("cl_showhints", "0")
 
--- HUD : en mode Minecraft, rien de GMod (Minecraft a le sien). En mode armes, seuls la vie et les
--- munitions de Half-Life 2 sont cachés (GarryCraft dessine les siens) : les HUD des armes et des
--- addons (lunettes de visée, viseurs, boussoles...) restent affichés.
+-- HUD: in Minecraft mode, nothing from GMod (Minecraft has its own). In weapons mode, only the
+-- Half-Life 2 health and ammo are hidden (GarryCraft draws its own): weapon and addon HUDs
+-- (scopes, crosshairs, compasses...) stay visible.
 local HL2_HUD = { CHudHealth = true, CHudBattery = true, CHudAmmo = true, CHudSecondaryAmmo = true,
     CHudCrosshair = true, CHudWeaponSelection = true }
 hook.Add("HUDShouldDraw", "GarryCraft_HideHud", function(name)
@@ -1079,28 +1079,28 @@ hook.Add("HUDShouldDraw", "GarryCraft_HideHud", function(name)
     if not pose.physgun or pose.menu or HL2_HUD[name] then return false end
 end)
 
--- Dessiné après tout le reste de l'écran (DrawOverlay) : le HUD de GMod est caché, et avec lui
--- HUDPaint, qui ne serait donc jamais appelé.
--- HUD façon GMod en mode armes (celui de Minecraft est masqué) : viseur, vie, munitions.
+-- Drawn after the rest of the screen (DrawOverlay): the GMod HUD is hidden, and with it
+-- HUDPaint, which would therefore never be called.
+-- GMod-style HUD in weapons mode (Minecraft's is hidden): crosshair, health, ammo.
 local HUD_YELLOW = Color(255, 220, 0, 230)
 local HUD_BOX = Color(0, 0, 0, 90)
 
 local function drawGmodHud()
     local w, h = ScrW(), ScrH()
-    -- Viseur
+    -- Crosshair
     local cx, cy = math.floor(w / 2), math.floor(h / 2)
     surface.SetDrawColor(HUD_YELLOW)
     surface.DrawRect(cx - 9, cy, 6, 1)
     surface.DrawRect(cx + 4, cy, 6, 1)
     surface.DrawRect(cx, cy - 9, 1, 6)
     surface.DrawRect(cx, cy + 4, 1, 6)
-    -- Vie : en mode armes, c'est celle du joueur GMod (il vit et meurt dans GMod)
+    -- Health: in weapons mode, the GMod player's (it lives and dies in GMod)
     local me = LocalPlayer()
     local hp = IsValid(me) and math.max(0, me:Health()) or 0
     draw.RoundedBox(10, 32, h - 100, 210, 70, HUD_BOX)
-    draw.SimpleText("VIE", "HudSelectionText", 48, h - 58, HUD_YELLOW, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+    draw.SimpleText("HEALTH", "HudSelectionText", 48, h - 58, HUD_YELLOW, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
     draw.SimpleText(tostring(hp), "HudNumbers", 110, h - 65, HUD_YELLOW, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-    -- Munitions de l'arme en main
+    -- Ammo of the weapon in hand
     local ply = LocalPlayer()
     local wep = IsValid(ply) and ply:GetActiveWeapon()
     if IsValid(wep) then
@@ -1125,28 +1125,28 @@ hook.Add("DrawOverlay", "GarryCraft_Hud", function()
     if not cvDebug:GetBool() then return end
     local text
     if active() then
-        text = string.format("GarryCraft : MC (%.2f, %.2f, %.2f) yaw %.1f pitch %.1f fov %.1f  #%d",
+        text = string.format("GarryCraft: MC (%.2f, %.2f, %.2f) yaw %.1f pitch %.1f fov %.1f  #%d",
             pose.x, pose.y, pose.z, pose.yaw, pose.pitch, pose.fov, lastSeq)
     else
-        text = "GarryCraft : en attente de Minecraft..."
+        text = "GarryCraft: waiting for Minecraft..."
     end
     draw.SimpleTextOutlined(text, "DermaDefaultBold", 16, 16, color_white,
         TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP, 1, color_black)
 end)
 
-log("Addon chargé (map " .. game.GetMap() .. ")")
+log("Addon loaded (map " .. game.GetMap() .. ")")
 timer.Simple(3, function()
     local a, b = GetConVar("fps_max"), GetConVar("fps_max_nofocus")
     log("fps_max=" .. (a and a:GetString() or "?") .. " fps_max_nofocus=" .. (b and b:GetString() or "inconnu"))
 end)
 
--- Mesure de la perspective, pendant notre propre rendu de la scène (voir calibrate).
+-- Perspective measurement, during our own rendering of the scene (see calibrate).
 hook.Add("PostDrawOpaqueRenderables", "GarryCraft_Calibrate", function(depth, skybox, skybox3d)
     if depth or skybox or skybox3d or not renderingScene or calibrationOff or not overlay() then return end
     calibrate()
 end)
 
--- Mort en mode armes : écran rouge et compte à rebours jusqu'à la réapparition (3 s, serveur).
+-- Death in weapons mode: red screen and countdown to respawn (3 s, server).
 local diedAt
 hook.Add("DrawOverlay", "GarryCraft_Death", function()
     local ply = LocalPlayer()
@@ -1157,34 +1157,34 @@ hook.Add("DrawOverlay", "GarryCraft_Death", function()
     surface.SetDrawColor(120, 0, 0, 140)
     surface.DrawRect(0, 0, w, h)
     local left = math.max(0, math.ceil(3 - (RealTime() - diedAt)))
-    draw.SimpleText("Tu es mort", "DermaLarge", w / 2, h / 2 - 20, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
-    draw.SimpleText(left > 0 and ("Réapparition dans " .. left .. " s") or "Réapparition...", "DermaDefaultBold",
+    draw.SimpleText("You died", "DermaLarge", w / 2, h / 2 - 20, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+    draw.SimpleText(left > 0 and ("Respawning in " .. left .. " s") or "Respawning...", "DermaDefaultBold",
         w / 2, h / 2 + 20, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
 end)
 
--- Diagnostic : la profondeur de Minecraft (compositeur) est-elle utilisée ? Noté au journal.
+-- Diagnostic: is the Minecraft depth (compositor) being used? Written to the log.
 local depthState
 timer.Create("GarryCraft_DepthState", 1, 0, function()
     local state
     if not GarryCraftLink then
-        state = "module mémoire absent : masquage par blocs"
+        state = "memory module missing: block masking"
     elseif not GarryCraftLink.DepthActive then
-        state = "module mémoire ancien (sans DepthActive) : masquage par blocs"
+        state = "old memory module (no DepthActive): block masking"
     elseif GarryCraftLink.DepthActive() then
-        state = "profondeur de Minecraft active (masquage pixel par pixel)"
+        state = "Minecraft depth active (per-pixel masking)"
     else
-        state = "profondeur de Minecraft inactive : masquage par blocs (compositeur " ..
-            (compositorActive and "actif" or "inactif") .. ")"
+        state = "Minecraft depth inactive: block masking (compositor " ..
+            (compositorActive and "active" or "inactive") .. ")"
     end
     if state ~= depthState then
         depthState = state
-        log("Masquage : " .. state)
+        log("Masking: " .. state)
     end
 end)
 
--- L'arme en main et les mains (vue à la première personne) ne doivent jamais être cachées par
--- le décor Minecraft (feuilles ou mur tout près) : avec la profondeur de Minecraft, on l'efface
--- juste avant de les dessiner (une fois par image), comme le fait GMod pour sa propre map.
+-- The weapon in hand and the hands (first-person view) must never be hidden by
+-- Minecraft scenery (leaves or a wall right up close): with the Minecraft depth, we clear it
+-- right before drawing them (once per frame), as GMod does for its own map.
 local vmClearedFrame
 local function clearForViewModel()
     if not (GarryCraftLink and GarryCraftLink.DepthActive and GarryCraftLink.DepthActive()) then return end

@@ -9,7 +9,7 @@ import java.lang.foreign.ValueLayout;
 import java.lang.invoke.MethodHandle;
 import java.nio.charset.StandardCharsets;
 
-/** Les quelques fonctions Windows (user32) dont GarryCraft a besoin, appelées directement depuis Java. */
+/** The few Windows (user32) functions GarryCraft needs, called directly from Java. */
 final class Win32 {
   static final MethodHandle findWindow, isWindow, foreground, threadProcessId, clientRect,
       clientToScreen, windowRect, getLong, setLong, setLayered, setPos, asyncKeyState, cursorInfo, clipCursor,
@@ -44,26 +44,26 @@ final class Win32 {
   }
 
   /**
-   * Met une fenêtre au premier plan. Windows ne l'autorise qu'au programme qui a reçu la dernière
-   * saisie : un appui-relâché simulé de la touche Alt lève cette restriction (astuce classique).
+   * Brings a window to the foreground. Windows only allows it to the program that received the last
+   * input: a simulated press-release of the Alt key lifts this restriction (classic trick).
    */
   static boolean bringToFront(long window) throws Throwable {
     if ((int) setForeground.invoke(hwnd(window)) != 0) return true;
-    keybdEvent.invoke((byte) 0x12, (byte) 0, 0, 0L); // Alt enfoncé
+    keybdEvent.invoke((byte) 0x12, (byte) 0, 0, 0L); // Alt down
     int ok = (int) setForeground.invoke(hwnd(window));
-    keybdEvent.invoke((byte) 0x12, (byte) 0, 0x2, 0L); // Alt relâché
+    keybdEvent.invoke((byte) 0x12, (byte) 0, 0x2, 0L); // Alt up
     return ok != 0;
   }
 
-  /** Envoie WM_ACTIVATEAPP : « ton application est active » (true) ou non (false). */
+  /** Sends WM_ACTIVATEAPP: "your application is active" (true) or not (false). */
   static void tellActive(long window, boolean active) throws Throwable {
     int ignored = (int) postMessage.invoke(hwnd(window), 0x001C, active ? 1L : 0L, 0L);
   }
 
   /**
-   * En jeu, Minecraft enferme la souris dans sa fenêtre (ClipCursor). Dans un menu ou le chat, la
-   * souris est libre : la zone autorisée redevient tout l'écran. Contrairement au curseur visible,
-   * ce test ne dépend pas de ce qu'affiche Garry's Mod par-dessus.
+   * In game, Minecraft confines the mouse to its window (ClipCursor). In a menu or the chat, the
+   * mouse is free: the allowed area becomes the whole screen again. Unlike the visible cursor,
+   * this test does not depend on what Garry's Mod shows on top.
    */
   static boolean mouseCapturedBy(long window) throws Throwable {
     try (Arena a = Arena.ofConfined()) {
@@ -77,7 +77,7 @@ final class Win32 {
       ignored = (int) clientToScreen.invoke(hwnd(window), origin);
       int wl = origin.get(ValueLayout.JAVA_INT, 0), wt = origin.get(ValueLayout.JAVA_INT, 4);
       int wr = wl + rect.get(ValueLayout.JAVA_INT, 8), wb = wt + rect.get(ValueLayout.JAVA_INT, 12);
-      // Zone de capture entièrement à l'intérieur de la fenêtre Minecraft (à 2 pixels près).
+      // Capture area fully inside the Minecraft window (within 2 pixels).
       return cl >= wl - 2 && ct >= wt - 2 && cr <= wr + 2 && cb <= wb + 2;
     }
   }
@@ -88,12 +88,12 @@ final class Win32 {
     return MemorySegment.ofAddress(address);
   }
 
-  /** Fenêtre au premier plan (0 si aucune). */
+  /** Foreground window (0 if none). */
   static long foregroundWindow() throws Throwable {
     return ((MemorySegment) foreground.invoke()).address();
   }
 
-  /** La fenêtre au premier plan appartient-elle à ce processus (donc à Minecraft) ? */
+  /** Does the foreground window belong to this process (so to Minecraft)? */
   static boolean ownedByThisProcess(long window) throws Throwable {
     if (window == 0) return false;
     try (Arena a = Arena.ofConfined()) {
@@ -111,9 +111,9 @@ final class Win32 {
   }
 
   /**
-   * Touche à une position physique du clavier (code de balayage), quelle que soit la disposition :
-   * 0x10 = position du Q en QWERTY, qui est le A en AZERTY. C'est la touche du menu de GMod et
-   * de « jeter » dans Minecraft.
+   * Key at a physical keyboard position (scan code), whatever the layout:
+   * 0x10 = position of Q on QWERTY, which is A on AZERTY. It is the GMod menu key and
+   * the "drop" key in Minecraft.
    */
   static boolean physicalKeyDown(int scanCode) throws Throwable {
     int vk = (int) mapVirtualKey.invoke(scanCode, 1); // MAPVK_VSC_TO_VK
@@ -124,10 +124,10 @@ final class Win32 {
     return ((short) asyncKeyState.invoke(virtualKey) & 0x8000) != 0;
   }
 
-  /** En jeu, Minecraft cache le curseur ; dans un menu ou le chat, il est visible. */
+  /** In game, Minecraft hides the cursor; in a menu or the chat, it is visible. */
   static boolean cursorVisible() throws Throwable {
     try (Arena a = Arena.ofConfined()) {
-      MemorySegment info = a.allocate(24); // CURSORINFO : cbSize, flags, hCursor, ptScreenPos
+      MemorySegment info = a.allocate(24); // CURSORINFO: cbSize, flags, hCursor, ptScreenPos
       info.set(ValueLayout.JAVA_INT, 0, 24);
       if ((int) cursorInfo.invoke(info) == 0) return true;
       return (info.get(ValueLayout.JAVA_INT, 4) & 0x1) != 0; // CURSOR_SHOWING

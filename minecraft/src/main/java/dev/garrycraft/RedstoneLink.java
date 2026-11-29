@@ -19,27 +19,27 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Étape 20 : la redstone reliée à GMod.
+ * Step 20: redstone connected to GMod.
  *
- * <p>GMod écrit garrysmod/data/garrycraft/redstone.txt (5 fois par seconde) :
+ * <p>GMod writes garrysmod/data/garrycraft/redstone.txt (5 times per second):
  *
  * <pre>
  * GR1 seq
- * R id x y z        un récepteur GMod (lampe, lumière, propulseur, émetteur, dynamite...)
- * S x y z 0|1       un bouton GMod, enfoncé ou non
+ * R id x y z        a GMod receiver (lamp, light, thruster, emitter, dynamite...)
+ * S x y z 0|1       a GMod button, pressed or not
  * </pre>
  *
- * Un récepteur collé à une source de redstone (levier, bouton, torche, poudre, bloc de redstone)
- * s'allume : « R id 1/0 » dans mc_events.txt, à chaque changement. Un bouton GMod enfoncé place un
- * bloc de redstone dans sa case (retiré quand il est relâché ou déplacé).
+ * A receiver touching a redstone source (lever, button, torch, dust, redstone block)
+ * turns on: "R id 1/0" in mc_events.txt, on every change. A pressed GMod button places a
+ * redstone block in its cell (removed when it is released or moved).
  */
 public final class RedstoneLink {
   private static final Logger LOG = LoggerFactory.getLogger("garrycraft");
 
   private static Path file;
   private static long nextRead, lastSeq = -1, lastChange;
-  private static final Map<Integer, Boolean> receiverState = new HashMap<>(); // serveur
-  private static final Set<Long> powerBlocks = new HashSet<>(); // blocs de redstone posés (serveur)
+  private static final Map<Integer, Boolean> receiverState = new HashMap<>(); // server
+  private static final Set<Long> powerBlocks = new HashSet<>(); // placed redstone blocks (server)
   private static boolean errorLogged, announced;
 
   private record Receiver(int id, BlockPos pos) {}
@@ -68,7 +68,7 @@ public final class RedstoneLink {
         lastSeq = seq;
         lastChange = now;
       }
-      boolean stale = now - lastChange > 2_000_000_000L; // GMod fermé : on relâche tout
+      boolean stale = now - lastChange > 2_000_000_000L; // GMod closed: release everything
       for (int i = 1; i < lines.size() && !stale; i++) {
         String[] v = lines.get(i).trim().split(" ");
         if (v.length >= 5 && v[0].equals("R")) {
@@ -79,7 +79,7 @@ public final class RedstoneLink {
         }
       }
     } catch (Exception e) {
-      return; // fichier absent ou en cours d'écriture
+      return; // file missing or being written
     }
     var dimension = mc.level.dimension();
     server.execute(() -> {
@@ -88,22 +88,22 @@ public final class RedstoneLink {
       } catch (Throwable t) {
         if (!errorLogged) {
           errorLogged = true;
-          LOG.error("[GarryCraft] Redstone : erreur", t);
+          LOG.error("[GarryCraft] Redstone: error", t);
         }
       }
     });
   }
 
-  /** Sur le thread du serveur intégré. */
+  /** On the integrated server thread. */
   private static void sync(ServerLevel level, List<Receiver> receivers, Set<Long> pressed) {
     if (level == null) return;
-    // Boutons GMod -> blocs de redstone.
+    // GMod buttons -> redstone blocks.
     BlockState power = Blocks.REDSTONE_BLOCK.defaultBlockState();
     for (Long cell : new ArrayList<>(powerBlocks)) {
       if (pressed.contains(cell)) continue;
       BlockPos pos = BlockPos.of(cell);
       if (level.getBlockState(pos).is(Blocks.REDSTONE_BLOCK)) {
-        // La case redevient une barrière si l'objet GMod y est toujours, sinon de l'air.
+        // The cell becomes a barrier again if the GMod object is still there, otherwise air.
         level.setBlock(pos, BarrierLink.isOurs(cell) ? Blocks.BARRIER.defaultBlockState()
             : Blocks.AIR.defaultBlockState(), 3);
       }
@@ -118,7 +118,7 @@ public final class RedstoneLink {
         powerBlocks.add(cell);
       }
     }
-    // Redstone -> récepteurs GMod.
+    // Redstone -> GMod receivers.
     Set<Integer> seen = new HashSet<>();
     for (Receiver r : receivers) {
       seen.add(r.id());
@@ -128,7 +128,7 @@ public final class RedstoneLink {
         EventLink.sendToGmod("R " + r.id() + " " + (on ? 1 : 0));
         if (!announced) {
           announced = true;
-          LOG.info("[GarryCraft] Redstone : un objet GMod reçoit du courant de Minecraft");
+          LOG.info("[GarryCraft] Redstone: a GMod object receives power from Minecraft");
         }
       }
     }

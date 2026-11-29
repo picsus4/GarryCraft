@@ -13,26 +13,26 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Canal direct en mémoire partagée avec Garry's Mod (« Local\GarryCraftLink1 »), à la place des
- * fichiers texte de garrysmod/data/garrycraft. Côté GMod, c'est le module binaire
- * gmcl/gmsv_garrycraft_win64.dll (gmodmodule/src/gm_garrycraft.cpp) qui lit et écrit la même
- * mémoire, avec la même disposition.
+ * Direct shared memory channel with Garry's Mod ("Local\GarryCraftLink1"), replacing the
+ * text files in garrysmod/data/garrycraft. On the GMod side, the binary module
+ * gmcl/gmsv_garrycraft_win64.dll (gmodmodule/src/gm_garrycraft.cpp) reads and writes the same
+ * memory, with the same layout.
  *
  * <pre>
- * En-tête (4096 octets, petit-boutiste)
- *   0 int magie "GCLK"  4 int version (1)
- *   8 long battement de GMod (GetTickCount64, ms)   16 long battement de Minecraft
- * Emplacement i (0..15) à 4096 + i × 1 Mio :
- *   +0 long séquence (impaire pendant l'écriture)  +8 int longueur   +64 données (1 Mio - 64)
+ * Header (4096 bytes, little-endian)
+ *   0 int magic "GCLK"  4 int version (1)
+ *   8 long GMod heartbeat (GetTickCount64, ms)   16 long Minecraft heartbeat
+ * Slot i (0..15) at 4096 + i x 1 MiB:
+ *   +0 long sequence (odd while being written)  +8 int length   +64 data (1 MiB - 64)
  * </pre>
  *
- * Chaque emplacement porte le contenu complet d'un des anciens fichiers. Les fichiers restent la
- * solution de secours : si GMod n'a pas le module (ou n'est pas lancé), tout continue comme avant.
+ * Each slot carries the full content of one of the former files. The files remain the
+ * fallback: if GMod does not have the module (or is not running), everything works as before.
  */
 public final class ShmLink {
   private static final Logger LOG = LoggerFactory.getLogger("garrycraft");
 
-  // Emplacements : même ordre que GC.LINK_SLOTS dans garrycraft_shared.lua.
+  // Slots: same order as GC.LINK_SLOTS in garrycraft_shared.lua.
   static final int POSE = 0, POSE_FRAME = 1, RENDER_SEQ = 2, SCREEN = 3, TERRAIN = 4, LIGHT = 5,
       EVENTS = 6, MC_EVENTS = 7, MOBS = 8, PROPS = 9, VEHICLE = 10, NPCS = 11, REDSTONE = 12,
       WORLD = 13, GMOD_IN_GAME = 14, TERRAIN_FAR = 15;
@@ -74,9 +74,9 @@ public final class ShmLink {
         handle = (MemorySegment) create.invoke(MemorySegment.ofAddress(-1L), MemorySegment.NULL,
             4 /* PAGE_READWRITE */, (int) (SIZE >>> 32), (int) SIZE, name);
       }
-      if (handle.address() == 0) throw new IllegalStateException("CreateFileMappingW a échoué");
+      if (handle.address() == 0) throw new IllegalStateException("CreateFileMappingW failed");
       MemorySegment view = (MemorySegment) map.invoke(handle, 0xF001F, 0, 0, SIZE);
-      if (view.address() == 0) throw new IllegalStateException("MapViewOfFile a échoué");
+      if (view.address() == 0) throw new IllegalStateException("MapViewOfFile failed");
       MemorySegment s = view.reinterpret(SIZE);
       if (s.get(INT, 0) != MAGIC || s.get(INT, 4) != VERSION) {
         s.set(INT, 4, VERSION);
@@ -87,7 +87,7 @@ public final class ShmLink {
       return true;
     } catch (Throwable t) {
       failed = true;
-      LOG.warn("[GarryCraft] Canal mémoire avec GMod indisponible, les fichiers sont utilisés", t);
+      LOG.warn("[GarryCraft] Memory channel with GMod unavailable, using the files", t);
       return false;
     }
   }
@@ -100,15 +100,15 @@ public final class ShmLink {
     }
   }
 
-  /** Battement de Minecraft (à chaque image). */
+  /** Minecraft heartbeat (every frame). */
   static void beat() {
     if (!ensure()) return;
     VarHandle.releaseFence();
     shm.set(LONG, 16, now());
-    gmodAlive(); // pour le journal
+    gmodAlive(); // for the log
   }
 
-  /** Le module GMod a-t-il battu dans les 1,5 dernières secondes ? */
+  /** Did the GMod module beat within the last 1.5 seconds? */
   static boolean gmodAlive() {
     if (!ensure()) return false;
     long b = shm.get(LONG, 8);
@@ -116,7 +116,7 @@ public final class ShmLink {
     boolean alive = b != 0 && n >= b && n - b < 1500;
     if (alive != loggedAlive) {
       loggedAlive = alive;
-      LOG.info("[GarryCraft] Canal mémoire avec GMod {}", alive ? "actif" : "inactif : fichiers texte");
+      LOG.info("[GarryCraft] Memory channel with GMod {}", alive ? "active" : "inactive: text files");
     }
     return alive;
   }
@@ -125,7 +125,7 @@ public final class ShmLink {
     return HEADER + slot * STRIDE;
   }
 
-  /** Remplace le contenu de l'emplacement. Faux si impossible (trop gros, pas de mémoire). */
+  /** Replaces the content of the slot. False if impossible (too big, no memory). */
   static synchronized boolean write(int slot, byte[] data) {
     return store(slot, data, false);
   }
@@ -134,7 +134,7 @@ public final class ShmLink {
     return write(slot, text.getBytes(StandardCharsets.US_ASCII));
   }
 
-  /** Ajoute à la fin (file d'événements). Faux si l'emplacement est plein ou jamais écrit. */
+  /** Appends at the end (event queue). False if the slot is full or was never written. */
   static synchronized boolean append(int slot, String text) {
     return store(slot, text.getBytes(StandardCharsets.US_ASCII), true);
   }
@@ -143,7 +143,7 @@ public final class ShmLink {
     if (!ensure()) return false;
     long b = base(slot);
     long s0 = shm.get(LONG, b);
-    if ((s0 & 1) != 0) s0++; // écrivain précédent interrompu
+    if ((s0 & 1) != 0) s0++; // previous writer interrupted
     long start = append ? shm.get(INT, b + 8) & 0xFFFFFFFFL : 0;
     if (append && (s0 == 0 || start > CAPACITY)) return false;
     if (start + data.length > CAPACITY) return false;
@@ -156,7 +156,7 @@ public final class ShmLink {
     return true;
   }
 
-  /** Contenu de l'emplacement, ou null (jamais écrit, vide, ou en cours d'écriture trop longtemps). */
+  /** Content of the slot, or null (never written, empty, or being written for too long). */
   static byte[] read(int slot) {
     if (!ensure()) return null;
     long b = base(slot);
@@ -178,12 +178,12 @@ public final class ShmLink {
     return null;
   }
 
-  /** Lit l'emplacement si GMod est branché sur la mémoire, sinon null (lire le fichier). */
+  /** Reads the slot if GMod is connected to the memory, otherwise null (read the file). */
   static byte[] readFromGmod(int slot) {
     return gmodAlive() ? read(slot) : null;
   }
 
-  /** Lignes écrites par GMod : mémoire partagée si GMod y est branché, sinon le fichier. */
+  /** Lines written by GMod: shared memory if GMod is connected to it, otherwise the file. */
   static java.util.List<String> readLines(int slot, java.nio.file.Path file) throws java.io.IOException {
     byte[] b = readFromGmod(slot);
     if (b != null) {
@@ -193,9 +193,9 @@ public final class ShmLink {
   }
 
   /**
-   * Après l'écriture d'un gros instantané en mémoire : faut-il aussi écrire le fichier ? Oui si
-   * la mémoire n'a pas pu être écrite ou si GMod ne la lit pas ; sinon seulement toutes les 2 s
-   * (le fichier reste à peu près à jour si on revient aux fichiers).
+   * After writing a large snapshot to memory: should the file be written too? Yes if
+   * the memory could not be written or if GMod does not read it; otherwise only every 2 s
+   * (the file stays roughly up to date in case we go back to the files).
    */
   static boolean needFile(int slot, boolean shmOk) {
     if (!shmOk || !gmodAlive()) return true;

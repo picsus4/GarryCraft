@@ -1,18 +1,18 @@
--- GarryCraft, côté serveur de Garry's Mod.
--- Étape 2 : fait apparaître et nettoie les objets demandés depuis Minecraft (touches G et H).
--- Étape 3 : transforme le terrain Minecraft en surface physique sur laquelle les objets tombent.
+-- GarryCraft, Garry's Mod server side.
+-- Step 2: spawns and cleans up the objects requested from Minecraft (G and H keys).
+-- Step 3: turns the Minecraft terrain into a physical surface that objects fall onto.
 
 if not GarryCraft then include("autorun/garrycraft_shared.lua") end
 local GC = GarryCraft
 
 file.CreateDir("garrycraft")
-file.Write("garrycraft/journal.txt", "") -- nouveau journal à chaque lancement de map
+file.Write("garrycraft/journal.txt", "") -- new log every time a map starts
 local function log(msg)
     msg = "[serveur] " .. msg
     print("[GarryCraft] " .. msg)
     file.Append("garrycraft/journal.txt", os.date("%H:%M:%S ") .. msg .. "\n")
 end
-log("Addon serveur chargé")
+log("Server addon loaded")
 
 util.AddNetworkString("garrycraft_spawn")
 util.AddNetworkString("garrycraft_clear")
@@ -33,7 +33,7 @@ local spawned = {}
 local MAX_PROPS = 60
 
 local function clearProps()
-    GC.Cleaning = true -- une grenade nettoyée n'explose pas dans Minecraft
+    GC.Cleaning = true -- a cleaned-up grenade does not explode in Minecraft
     for _, prop in ipairs(spawned) do
         if IsValid(prop) then prop:Remove() end
     end
@@ -50,14 +50,14 @@ local function wakeProps()
     end
 end
 
--- Le soleil de la map se dessinerait par-dessus Minecraft, avec une lueur rose : on l'éteint.
+-- The map sun would be drawn on top of Minecraft, with a pink glow: we turn it off.
 local function sunOff()
     for _, sun in ipairs(ents.FindByClass("env_sun")) do sun:Fire("TurnOff") end
     for _, flare in ipairs(ents.FindByClass("env_lensflare")) do flare:Remove() end
 end
 
--- Étape 3 : l'origine Minecraft est placée 60 blocs au-dessus du sol de la map, au centre.
--- Le monde Minecraft « flotte » donc en l'air, loin du sol de GMod, qui ne gêne plus.
+-- Step 3: the Minecraft origin is placed 60 blocks above the map floor, in the middle.
+-- The Minecraft world therefore "floats" in the air, far from the GMod floor, which no longer gets in the way.
 local function chooseBase()
     local down = GC.RawTraceLine({ start = Vector(0, 0, 0), endpos = Vector(0, 0, -32000),
         mask = MASK_SOLID_BRUSHONLY })
@@ -66,7 +66,7 @@ local function chooseBase()
     if not util.IsInWorld(base) then base = Vector(0, 0, groundZ + 20 * GC.SCALE) end
     SetGlobalVector("garrycraft_base", base)
     SetGlobalBool("garrycraft_ready", true)
-    log(string.format("Origine Minecraft placée en GMod (%.0f, %.0f, %.0f), sol de la map à %.0f",
+    log(string.format("Minecraft origin placed in GMod (%.0f, %.0f, %.0f), map floor at %.0f",
         base.x, base.y, base.z, groundZ))
 end
 
@@ -75,22 +75,22 @@ hook.Add("InitPostEntity", "GarryCraft_Setup", function()
     chooseBase()
 end)
 if game.GetWorld and IsValid(game.GetWorld()) then
-    timer.Simple(0, function() sunOff() chooseBase() end) -- addon rechargé, map déjà lancée
+    timer.Simple(0, function() sunOff() chooseBase() end) -- addon reloaded, map already running
 end
 
--- Étape 3 : surface physique du terrain, reconstruite quand Minecraft envoie un changement.
+-- Step 3: physical surface of the terrain, rebuilt when Minecraft sends a change.
 local terrainEnt
 local terrainSeq, terrainOrigin
 local terrainBuilds = 0
 
--- Le terrain physique est découpé en morceaux de 8 x 8 blocs (comme les tronçons de Minecraft) :
--- quand un bloc change, seul son morceau est reconstruit (le nouveau est créé avant que l'ancien
--- soit retiré), et les objets posés ailleurs ne sont jamais dérangés. Un seul énorme objet
--- physique recréé à chaque bloc cassé faisait planter le moteur physique de GMod.
+-- The physical terrain is split into 8 x 8 block chunks (like Minecraft sections):
+-- when a block changes, only its chunk is rebuilt (the new one is created before the old one
+-- is removed), and objects resting elsewhere are never disturbed. A single huge physics
+-- object recreated on every broken block crashed the GMod physics engine.
 local CHUNK = 8
-local chunks = {} -- clé "cx cz" -> { ent = entité, sig = contenu }
+local chunks = {} -- key "cx cz" -> { ent = entity, sig = content }
 
--- Sous-grille d'un morceau : mêmes champs que t, limitée aux colonnes [x0, x0 + w) x [z0, z0 + d).
+-- Sub-grid of a chunk: same fields as t, limited to columns [x0, x0 + w) x [z0, z0 + d).
 local function subTerrain(t, x0, z0, w, d)
     local parts = {}
     for y = 0, t.sy - 1 do
@@ -134,14 +134,14 @@ local function removeChunk(key)
     chunks[key] = nil
     if c and IsValid(c.ent) then
         local old = c.ent
-        -- Retiré au tick suivant, une fois le nouveau morceau en place.
+        -- Removed on the next tick, once the new chunk is in place.
         timer.Simple(0, function() if IsValid(old) then old:Remove() end end)
     end
 end
 
--- Un morceau de terrain refait sous des objets posés dessus : la nouvelle collision naît
--- collée à eux et le moteur physique les laisse s'y enfoncer (véhicule aux roues enterrées,
--- bloqué). On les soulève donc de quelques unités et on les réveille : ils retombent dessus.
+-- A terrain chunk rebuilt under objects resting on it: the new collision is born
+-- touching them and the physics engine lets them sink into it (vehicle with buried wheels,
+-- stuck). So we lift them by a few units and wake them up: they fall back onto it.
 local function liftObjectsOn(sub, base)
     local a = GC.ToSource(base, sub.minX, sub.minY, sub.minZ, sub.ox, sub.oy, sub.oz)
     local b = GC.ToSource(base, sub.minX + sub.sx, sub.minY + sub.sy, sub.minZ + sub.sz, sub.ox, sub.oy, sub.oz)
@@ -153,7 +153,7 @@ local function liftObjectsOn(sub, base)
             and cls ~= "garrycraft_mob" and not ent:IsPlayerHolding() and not ent.GarryCraftLifted then
             local phys = ent:GetPhysicsObject()
             if IsValid(phys) and phys:IsMotionEnabled() then
-                ent.GarryCraftLifted = true -- une fois par reconstruction
+                ent.GarryCraftLifted = true -- once per rebuild
                 ent:SetPos(ent:GetPos() + Vector(0, 0, ent:IsVehicle() and 4 or 2))
                 phys:Wake()
                 timer.Simple(0, function() if IsValid(ent) then ent.GarryCraftLifted = nil end end)
@@ -162,8 +162,8 @@ local function liftObjectsOn(sub, base)
     end
 end
 
-local nearPending = {} -- clé -> { sub, sig, base, fresh } : morceaux proches à construire
-local NEAR_BUDGET = 0.003 -- secondes de construction par tick
+local nearPending = {} -- key -> { sub, sig, base, fresh }: near chunks to build
+local NEAR_BUDGET = 0.003 -- seconds of building per tick
 
 hook.Add("Think", "GarryCraft_NearTerrainBuild", function()
     if not next(nearPending) then return end
@@ -194,9 +194,9 @@ local function rebuildTerrain(t)
 
     local origin = t.ox .. " " .. t.oy .. " " .. t.oz
     if terrainOrigin and origin ~= terrainOrigin then
-        -- Nouveau monde (ou Minecraft relancé) : les objets de l'ancien sont retirés.
+        -- New world (or Minecraft restarted): the objects of the old one are removed.
         clearProps()
-        log("Nouveau monde Minecraft : objets retirés")
+        log("New Minecraft world: objects removed")
         for key in pairs(chunks) do removeChunk(key) end
         nearPending = {}
         if GC.ClearFarTerrain then GC.ClearFarTerrain() end
@@ -218,8 +218,8 @@ local function rebuildTerrain(t)
             local sig = sub.minX .. " " .. sub.minY .. " " .. sub.minZ .. " " .. sub.sx .. " " .. sub.sz .. " " .. sub.data
             local c = chunks[key]
             if not c or c.sig ~= sig or (c.ent ~= nil and not IsValid(c.ent)) then
-                -- Construit plus tard, quelques millisecondes par tick (pas d'à-coup) ; l'ancien
-                -- morceau reste en place jusque-là. Les morceaux tout neufs passent en premier.
+                -- Built later, a few milliseconds per tick (no stutter); the old
+                -- chunk stays in place until then. Brand-new chunks go first.
                 nearPending[key] = { sub = sub, sig = sig, base = base, fresh = c == nil }
                 rebuilt = rebuilt + 1
             else
@@ -233,37 +233,37 @@ local function rebuildTerrain(t)
     for key in pairs(nearPending) do
         if not seen[key] then nearPending[key] = nil end
     end
-    GC.TerrainPresent = next(chunks) ~= nil -- traces « monde seulement » des addons (shared)
+    GC.TerrainPresent = next(chunks) ~= nil -- addon "world only" traces (shared)
 
     terrainBuilds = terrainBuilds + 1
     if terrainBuilds <= 3 or terrainBuilds % 20 == 0 then
-        log(string.format("Terrain n°%d : %d morceau(x) à reconstruire (%.0f ms d'analyse)",
+        log(string.format("Terrain #%d: %d chunk(s) to rebuild (%.0f ms of analysis)",
             t.seq, rebuilt, (SysTime() - started) * 1000))
     end
 end
 
-local farSeq -- terrain lointain (plus bas)
+local farSeq -- far terrain (further down)
 timer.Create("GarryCraft_Terrain", 0.25, 0, function()
     if not GC.Base() then return end
     local t = GC.ReadTerrain()
     if t then
-        GC.Origin = { x = t.ox, y = t.oy, z = t.oz } -- utilisé par les événements
-        GC.Terrain = t -- eau, lave, feu : utilisés par garrycraft_world.lua
+        GC.Origin = { x = t.ox, y = t.oy, z = t.oz } -- used by the events
+        GC.Terrain = t -- water, lava, fire: used by garrycraft_world.lua
     end
     if not t or t.seq == terrainSeq then return end
     local first = terrainSeq == nil
     terrainSeq = t.seq
-    farSeq = nil -- la zone détaillée a bougé : le terrain lointain se recale autour
+    farSeq = nil -- the detailed zone moved: the far terrain re-centers around it
     rebuildTerrain(t)
-    if first then log("Premier terrain reçu de Minecraft") end
+    if first then log("First terrain received from Minecraft") end
 end)
 
--- Terrain lointain (jusqu'à 160 blocs) : des colonnes de sol en boîtes, par morceaux de 16 x 16
--- colonnes. Seuls les morceaux qui changent sont refaits, quelques-uns par tick (pas d'à-coup).
-local farChunks = {} -- clé "cx cz" -> { ent, sig }
-local farPending = {} -- clé -> { chunk, sig }
+-- Far terrain (up to 160 blocks): ground columns as boxes, in chunks of 16 x 16
+-- columns. Only the chunks that change are rebuilt, a few per tick (no stutter).
+local farChunks = {} -- key "cx cz" -> { ent, sig }
+local farPending = {} -- key -> { chunk, sig }
 local FAR_PER_TICK = 12
-local MAP_LIMIT = 15900 -- unités Source : au-delà, hors de la map
+local MAP_LIMIT = 15900 -- Source units: beyond this, outside the map
 
 local function removeFar(key)
     local c = farChunks[key]
@@ -280,7 +280,7 @@ function GC.ClearFarTerrain()
     farSeq = nil
 end
 
--- Morceau lointain construit (sa collision existe) ?
+-- Far chunk built (its collision exists)?
 function GC.FarChunkReady(x, z)
     local C = GC.FAR_CHUNK
     local c = farChunks[math.floor(x / C) .. " " .. math.floor(z / C)]
@@ -324,7 +324,7 @@ timer.Create("GarryCraft_FarTerrain", 0.5, 0, function()
     local f = GC.ReadFarTerrain()
     if not f or f.seq == farSeq then return end
     local o = GC.Origin
-    if f.ox ~= o.x or f.oy ~= o.y or f.oz ~= o.z then return end -- ancien monde
+    if f.ox ~= o.x or f.oy ~= o.y or f.oz ~= o.z then return end -- old world
     local first = farSeq == nil
     farSeq = f.seq
     local t = GC.Terrain
@@ -351,15 +351,15 @@ timer.Create("GarryCraft_FarTerrain", 0.5, 0, function()
     end
     farPending = pending
     if count > 0 then
-        log(string.format("Terrain lointain n°%d : %d morceau(x) à construire", f.seq, count))
+        log(string.format("Far terrain #%d: %d chunk(s) to build", f.seq, count))
     end
 end)
 
 hook.Add("Think", "GarryCraft_FarTerrainBuild", function()
     local base, o = GC.Base(), GC.Origin
     if not base or not o or not next(farPending) then return end
-    -- Au plus 2 ms par tick (et jamais pendant la construction du terrain proche, prioritaire) :
-    -- dans une ville, chaque morceau lointain a beaucoup de boîtes.
+    -- At most 2 ms per tick (and never while the near terrain is being built, which comes first):
+    -- in a city, each far chunk has a lot of boxes.
     if next(nearPending) then return end
     local started, n = SysTime(), 0
     for key, p in pairs(farPending) do
@@ -373,13 +373,13 @@ hook.Add("Think", "GarryCraft_FarTerrainBuild", function()
     if not next(farPending) then wakeProps() end
 end)
 
--- Le joueur GMod suit la caméra (en noclip), pour que le son et l'affichage restent cohérents.
+-- The GMod player follows the camera (in noclip), so that sound and display stay consistent.
 net.Receive("garrycraft_campos", function(_, ply)
     if not IsValid(ply) then return end
     local pos = net.ReadVector()
-    if ply:InVehicle() then return end -- au volant, c'est le véhicule qui mène la caméra
+    if ply:InVehicle() then return end -- when driving, the vehicle leads the camera
     if not ply:Alive() then return end
-    -- Mode corps GMod (MGSV...) : le joueur GMod marche lui-même, Minecraft le suit.
+    -- GMod body mode (MGSV...): the GMod player walks by itself, Minecraft follows it.
     if GC.BodyMode(ply) then
         if ply:GetMoveType() == MOVETYPE_NOCLIP then
             ply:SetMoveType(MOVETYPE_WALK)
@@ -394,7 +394,7 @@ end)
 
 net.Receive("garrycraft_spawn", function(_, ply)
     if not IsValid(ply) or not ply:IsListenServerHost() and not game.SinglePlayer() then
-        log("Demande d'objet refusée (joueur non hôte)")
+        log("Object request refused (player is not the host)")
         return
     end
     local pos = net.ReadVector()
@@ -406,15 +406,15 @@ net.Receive("garrycraft_spawn", function(_, ply)
     prop:SetPos(pos)
     prop:SetAngles(Angle(0, yaw, 0))
     prop:Spawn()
-    -- Une ombre assombrirait le fond magenta, qui ne serait plus transparent : pas d'ombre.
+    -- A shadow would darken the magenta background, which would no longer be transparent: no shadow.
     prop:DrawShadow(false)
-    -- Monte l'objet de sa demi-hauteur pour qu'il ne naisse pas à moitié dans le sol.
+    -- Raise the object by half its height so that it does not spawn half inside the ground.
     prop:SetPos(pos + Vector(0, 0, prop:OBBMaxs().z))
     local phys = prop:GetPhysicsObject()
     if IsValid(phys) then phys:Wake() end
     local inWorld = util.IsInWorld(prop:GetPos())
-    log(string.format("Objet créé : %s à (%.0f, %.0f, %.0f)%s", prop:GetModel(), pos.x, pos.y, pos.z,
-        inWorld and "" or " -- HORS DE LA MAP, il va disparaître"))
+    log(string.format("Object created: %s at (%.0f, %.0f, %.0f)%s", prop:GetModel(), pos.x, pos.y, pos.z,
+        inWorld and "" or " -- OUTSIDE THE MAP, it will disappear"))
 
     table.insert(spawned, prop)
     while #spawned > MAX_PROPS do
@@ -426,37 +426,37 @@ end)
 net.Receive("garrycraft_clear", function(_, ply)
     if not IsValid(ply) then return end
     clearProps()
-    log("Objets nettoyés (touche H)")
+    log("Objects cleaned up (H key)")
 end)
 
--- Armes : les vraies armes de GMod, données au joueur quand on active le mode armes (X).
+-- Weapons: the real GMod weapons, given to the player when weapons mode is turned on (X).
 net.Receive("garrycraft_physgun", function(_, ply)
     if not IsValid(ply) then return end
     local on = net.ReadBool()
     if on and not ply.GarryCraftWeapons and ply:Alive() then
-        -- Vie de GMod ramenée à 100 au plus (pas de soin gratuit en rebasculant avec X).
+        -- GMod health capped at 100 (no free healing by toggling X again).
         ply:SetMaxHealth(100)
         if ply:Health() > 100 then ply:SetHealth(100) end
     end
-    ply.GarryCraftWeapons = on -- mode armes : le joueur vit et meurt dans GMod (garrycraft_events.lua)
+    ply.GarryCraftWeapons = on -- weapons mode: the player lives and dies in GMod (garrycraft_events.lua)
     if on then
-        -- Les armes du mode Sandbox (Physgun, Tool Gun, Gravity Gun, armes de HL2...) et leurs
-        -- munitions, puis le Physgun en main.
+        -- The Sandbox mode weapons (Physgun, Tool Gun, Gravity Gun, HL2 weapons...) and their
+        -- ammo, then the Physgun in hand.
         hook.Run("PlayerLoadout", ply)
         if not ply:HasWeapon("weapon_physgun") then ply:Give("weapon_physgun") end
         if not ply:HasWeapon("gmod_tool") then ply:Give("gmod_tool") end
         ply:SelectWeapon("weapon_physgun")
-        log("Armes GMod données (" .. #ply:GetWeapons() .. "), Physgun en main")
+        log("GMod weapons given (" .. #ply:GetWeapons() .. "), Physgun in hand")
     end
 end)
 
--- Le terrain Minecraft ne s'attrape pas.
+-- The Minecraft terrain cannot be grabbed.
 hook.Add("PhysgunPickup", "GarryCraft_NoTerrain", function(ply, ent)
-    -- (ni les boîtes des mobs Minecraft : c'est Minecraft qui les fait bouger)
+    -- (nor the Minecraft mob boxes: Minecraft is the one moving them)
     if ent:GetClass() == "garrycraft_terrain" or ent:GetClass() == "garrycraft_mob" then return false end
 end)
 
--- L'objet tenu est partagé avec le client, qui dessine le rayon jusqu'à lui.
+-- The held object is shared with the client, which draws the beam to it.
 hook.Add("OnPhysgunPickup", "GarryCraft_Held", function(ply, ent)
     ply:SetNW2Entity("garrycraft_held", ent)
 end)
@@ -464,8 +464,8 @@ hook.Add("PhysgunDrop", "GarryCraft_Held", function(ply, ent)
     ply:SetNW2Entity("garrycraft_held", NULL)
 end)
 
--- Ce qui est créé depuis le menu Q (objets, ragdolls, PNJ, véhicules, entités) : sans ombre
--- (elle ne serait pas transparente), et nettoyé par la touche H comme le reste.
+-- What is created from the Q menu (objects, ragdolls, NPCs, vehicles, entities): no shadow
+-- (it would not be transparent), and cleaned up by the H key like the rest.
 local function adopt(ent)
     if not IsValid(ent) then return end
     ent:DrawShadow(false)
@@ -482,7 +482,7 @@ hook.Add("PlayerSpawnedSENT", "GarryCraft_Menu", function(ply, ent) adopt(ent) e
 hook.Add("PlayerSpawnedVehicle", "GarryCraft_Menu", function(ply, ent) adopt(ent) end)
 hook.Add("PlayerSpawnedEffect", "GarryCraft_Menu", function(ply, model, ent) adopt(ent) end)
 
--- Le terrain ne doit jamais être dégelé (rechargement du Physgun, Gravity Gun) : il tomberait.
+-- The terrain must never be unfrozen (Physgun reload, Gravity Gun): it would fall.
 local function isTerrain(ent) return IsValid(ent) and ent:GetClass() == "garrycraft_terrain" end
 hook.Add("CanPlayerUnfreeze", "GarryCraft_TerrainFrozen", function(ply, ent) if isTerrain(ent) then return false end end)
 hook.Add("GravGunPickupAllowed", "GarryCraft_TerrainFrozen", function(ply, ent) if isTerrain(ent) then return false end end)

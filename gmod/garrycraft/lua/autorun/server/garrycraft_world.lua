@@ -1,12 +1,12 @@
--- GarryCraft, côté serveur de Garry's Mod.
--- Étape 10 :
---   * Mobs Minecraft -> GMod (mobs.txt) : une boîte invisible par mob (entité garrycraft_mob) ;
---     les objets lancés et les véhicules qui la percutent blessent le vrai mob, les PNJ de GMod
---     le combattent (leurs coups de griffe ou de matraque sont transmis à Minecraft).
---   * Objets GMod -> Minecraft (props.txt) : les blocs occupés par les objets au repos, que le mod
---     remplit de barrières invisibles : on marche dessus, on s'abrite derrière.
--- Les coups vont à Minecraft par events.txt (voir garrycraft_events.lua) :
---   « <numéro> H idMob dégâts parLeJoueur poussée_x poussée_y poussée_z ».
+-- GarryCraft, Garry's Mod server side.
+-- Step 10:
+--   * Minecraft mobs -> GMod (mobs.txt): one invisible box per mob (garrycraft_mob entity);
+--     thrown objects and vehicles that hit it hurt the real mob, GMod NPCs
+--     fight it (their claw or stunstick hits are passed on to Minecraft).
+--   * GMod objects -> Minecraft (props.txt): the blocks taken up by objects at rest, which the mod
+--     fills with invisible barriers: you can walk on them, take cover behind them.
+-- Hits go to Minecraft through events.txt (see garrycraft_events.lua):
+--   "<number> H mobId damage byPlayer push_x push_y push_z".
 
 if not GarryCraft then include("autorun/garrycraft_shared.lua") end
 local GC = GarryCraft
@@ -26,30 +26,30 @@ local function host()
     end
 end
 
--- Envoi d'un coup à Minecraft (même fichier et même numérotation que les tirs et explosions).
+-- Sends a hit to Minecraft (same file and same numbering as shots and explosions).
 local function hitMob(mob, mcDamage, byPlayer, push)
     if not GC.SendEvent or not IsValid(mob) then return end
     mcDamage = math.Clamp(mcDamage, 0.5, 40)
     push = push or vector_origin
-    -- Poussée en blocs par tick, axes Minecraft : (x, -z, y) Source -> (x, y, z) Minecraft.
+    -- Push in blocks per tick, Minecraft axes: Source (x, -z, y) -> Minecraft (x, y, z).
     GC.SendEvent(string.format("H %d %.2f %d %.3f %.3f %.3f", mob:GetMcId(), mcDamage,
         byPlayer and 1 or 0, push.x, push.z, -push.y))
 end
 
 -- Mobs ----------------------------------------------------------------------------------------
 
-local mobs = {} -- id Minecraft -> entité garrycraft_mob
+local mobs = {} -- Minecraft id -> garrycraft_mob entity
 local lastMobsSeq
 
 local NPC_FRIENDS = { npc_citizen = true, npc_alyx = true, npc_barney = true, npc_monk = true,
     npc_vortigaunt = true, npc_dog = true, npc_eli = true, npc_kleiner = true, npc_mossman = true,
     npc_breen = true, npc_gman = true, npc_magnusson = true, npc_fisherman = true }
 
--- Les PNJ hostiles au joueur attaquent tous les mobs ; les PNJ amis attaquent les monstres.
+-- NPCs hostile to the player attack every mob; friendly NPCs attack monsters.
 local function setRelation(npc, mob)
     if not IsValid(npc) or not npc:IsNPC() or not IsValid(mob) then return end
     if mob.McObject then
-        npc:AddEntityRelationship(mob, D_NU, 0) -- les PNJ ne tirent pas sur les objets
+        npc:AddEntityRelationship(mob, D_NU, 0) -- NPCs do not shoot at objects
         return
     end
     local ply = host()
@@ -98,8 +98,8 @@ local function readMobs()
     return list, projectiles
 end
 
--- Projectiles Minecraft (flèches, tridents, boules de feu, boules de neige...) : on regarde ce
--- qu'ils traversent dans GMod entre deux positions et on blesse ou pousse ce qu'ils touchent.
+-- Minecraft projectiles (arrows, tridents, fireballs, snowballs...): we look at what
+-- they go through in GMod between two positions and hurt or push what they hit.
 local PROJECTILE_DAMAGE = {
     Arrow = 30, SpectralArrow = 30, ThrownTrident = 45, LargeFireball = 30, SmallFireball = 15,
     DragonFireball = 40, WitherSkull = 40, ShulkerBullet = 20, LlamaSpit = 5,
@@ -117,7 +117,7 @@ local function handleProjectiles(projectiles, base, o)
                 start = last, endpos = pos, mask = MASK_SHOT,
                 filter = function(ent)
                     local c = ent:GetClass()
-                    -- (les PNJ sont touchés par leur double dans Minecraft : pas deux fois)
+                    -- (NPCs are hit through their double in Minecraft: not twice)
                     return c ~= "garrycraft_terrain" and c ~= "garrycraft_mob" and not ent:IsPlayer()
                         and not ent:IsNPC()
                 end,
@@ -156,7 +156,7 @@ timer.Create("GarryCraft_Mobs", 0, 0, function()
     if not base or not o then return end
     local list, projectiles = readMobs()
     if not list then
-        -- Minecraft ne donne plus de nouvelles : on retire les boîtes.
+        -- No more news from Minecraft: we remove the boxes.
         if RealTime() - lastMobsData > 2 and next(mobs) then
             for id, mob in pairs(mobs) do if IsValid(mob) then mob:Remove() end end
             mobs = {}
@@ -176,7 +176,7 @@ timer.Create("GarryCraft_Mobs", 0, 0, function()
                 mob:SetMcId(id)
                 mob:SetMcType(m.type)
                 mob.McHostile = m.hostile
-                mob.McObject = m.object -- objet (au sol, wagonnet, bateau...) : pas un être vivant
+                mob.McObject = m.object -- object (on the ground, minecart, boat...): not a living being
                 mob:SetBox(m.w, m.h)
                 mobs[id] = mob
                 for _, npc in ipairs(ents.GetAll()) do
@@ -184,7 +184,7 @@ timer.Create("GarryCraft_Mobs", 0, 0, function()
                 end
                 if not mobsAnnounced then
                     mobsAnnounced = true
-                    log("Mobs Minecraft présents dans GMod (premier : " .. m.type .. ")")
+                    log("Minecraft mobs present in GMod (first one: " .. m.type .. ")")
                 end
             end
         else
@@ -200,15 +200,15 @@ timer.Create("GarryCraft_Mobs", 0, 0, function()
     end
 end)
 
--- Coups reçus par une boîte de mob dans GMod. Les balles, explosions et coups de pied-de-biche
--- du joueur sont déjà calculés par Minecraft (étape 9) : on ne les compte pas deux fois.
+-- Hits received by a mob box in GMod. The player's bullets, explosions and crowbar hits
+-- are already computed by Minecraft (step 9): we do not count them twice.
 function GC.MobInjured(mob, dmg)
     if mob.McObject then return end
     local attacker = dmg:GetAttacker()
     if dmg:IsBulletDamage() or dmg:IsExplosionDamage() or dmg:IsDamageType(DMG_CRUSH)
         or dmg:IsDamageType(DMG_PHYSGUN) then return end
-    -- Coups de mêlée de toutes les armes (couteaux, épées, poings des addons...) : la boîte du mob
-    -- a été touchée dans GMod, Minecraft applique le coup.
+    -- Melee hits from every weapon (knives, swords, addon fists...): the mob box
+    -- was hit in GMod, Minecraft applies the hit.
     local byPlayer = IsValid(attacker) and attacker:IsPlayer()
     local amount = dmg:GetDamage()
     if amount <= 0 then return end
@@ -217,9 +217,9 @@ function GC.MobInjured(mob, dmg)
     hitMob(mob, amount / 5, byPlayer, push)
 end
 
--- Objets lancés et véhicules qui percutent un mob. Vérifié 20 fois par seconde : objet rapide
--- dont la boîte touche celle du mob (fiable, quel que soit le rebond calculé par la physique).
-local cooldown = {} -- [objet][mob] = instant du dernier coup
+-- Thrown objects and vehicles hitting a mob. Checked 20 times per second: a fast object
+-- whose box touches the mob's (reliable, whatever bounce the physics computes).
+local cooldown = {} -- [object][mob] = time of the last hit
 timer.Create("GarryCraft_Impacts", 0.05, 0, function()
     if not next(mobs) then return end
     local now = CurTime()
@@ -256,7 +256,7 @@ timer.Create("GarryCraft_Impacts", 0.05, 0, function()
     end
 end)
 
--- Objets solides dans Minecraft ---------------------------------------------------------------
+-- Solid objects in Minecraft -----------------------------------------------------------------
 
 local SOLID_SKIP = { garrycraft_terrain = true, garrycraft_mob = true, prop_ragdoll = true }
 local MAX_CELLS_PER_PROP = 96
@@ -266,11 +266,11 @@ local function propCells(ent, base, o, cells)
     local mins, maxs = ent:OBBMins(), ent:OBBMaxs()
     local size = maxs - mins
     local volume = (size.x / s) * (size.y / s) * (size.z / s)
-    if volume < 0.05 then return end -- canettes, bouteilles... trop petites pour un bloc
+    if volume < 0.05 then return end -- cans, bottles... too small for a block
     local amin, amax = ent:WorldSpaceAABB()
     local x1, y1, z1 = GC.ToMinecraft(base, amin, o.x, o.y, o.z)
     local x2, y2, z2 = GC.ToMinecraft(base, amax, o.x, o.y, o.z)
-    -- (l'axe z Minecraft est inversé par rapport à y Source : on remet dans l'ordre)
+    -- (the Minecraft z axis is flipped relative to Source y: we put it back in order)
     local bx1, bx2 = math.floor(math.min(x1, x2)), math.floor(math.max(x1, x2))
     local by1, by2 = math.floor(math.min(y1, y2)), math.floor(math.max(y1, y2))
     local bz1, bz2 = math.floor(math.min(z1, z2)), math.floor(math.max(z1, z2))
@@ -280,7 +280,7 @@ local function propCells(ent, base, o, cells)
             for bz = bz1, bz2 do
                 count = count + 1
                 if count > MAX_CELLS_PER_PROP then return end
-                -- Le centre du bloc est-il dans l'objet ?
+                -- Is the block center inside the object?
                 local center = GC.ToSource(base, bx + 0.5, by + 0.5, bz + 0.5, o.x, o.y, o.z)
                 local l = ent:WorldToLocal(center)
                 if l.x >= mins.x and l.x <= maxs.x and l.y >= mins.y and l.y <= maxs.y
@@ -291,7 +291,7 @@ local function propCells(ent, base, o, cells)
             end
         end
     end
-    -- Objet assez gros mais qui ne couvre aucun centre de bloc : on prend le bloc de son centre.
+    -- Object big enough but covering no block center: we take the block at its center.
     if not found and volume >= 0.25 then
         local x, y, z = GC.ToMinecraft(base, ent:WorldSpaceCenter(), o.x, o.y, o.z)
         cells[math.floor(x) .. " " .. math.floor(y) .. " " .. math.floor(z)] = true
@@ -312,7 +312,7 @@ timer.Create("GarryCraft_SolidProps", 0.1, 0, function()
             and not ent:IsWeapon() and not ent:IsNextBot() and ent:GetMoveType() == MOVETYPE_VPHYSICS
             and ent:GetSolid() ~= SOLID_NONE and not ent:IsPlayerHolding()
             and phys:GetVelocity():LengthSqr() < 60 * 60 and ent:GetPos():DistToSqr(center) < range then
-            -- Un véhicule occupé ne se remplit pas de barrières (le joueur est dedans).
+            -- An occupied vehicle is not filled with barriers (the player is inside).
             if not (ent:IsVehicle() and IsValid(ent:GetDriver())) then
                 propCells(ent, base, o, cells)
             end
@@ -325,15 +325,15 @@ timer.Create("GarryCraft_SolidProps", 0.1, 0, function()
 end)
 
 
--- Main Minecraft (pioche, hache, épée...) sur les objets et PNJ de GMod -------------------------
+-- Minecraft hand (pickaxe, axe, sword...) on GMod objects and NPCs ---------------------------
 
 util.AddNetworkString("garrycraft_mine")
 
--- Code d'outil envoyé par Minecraft : type + 8 × matériau (voir Tools.java).
--- Types : 0 main, 1 pioche, 2 hache, 3 épée, 4 pelle, 5 houe, 6 masse/trident, 7 autre objet.
+-- Tool code sent by Minecraft: type + 8 x material (see Tools.java).
+-- Types: 0 hand, 1 pickaxe, 2 axe, 3 sword, 4 shovel, 5 hoe, 6 mace/trident, 7 other item.
 local TYPE_ON_PROPS = { [0] = 6, 16, 16, 10, 12, 8, 20, 6 }
 local TYPE_ON_NPCS = { [0] = 5, 10, 18, 25, 8, 6, 30, 5 }
--- Matériaux : 0 aucun, 1 bois, 2 pierre, 3 fer, 4 or, 5 diamant, 6 netherite, 7 cuivre.
+-- Materials: 0 none, 1 wood, 2 stone, 3 iron, 4 gold, 5 diamond, 6 netherite, 7 copper.
 local TIER = { [0] = 1, 1, 1.3, 1.7, 1.3, 2.2, 2.6, 1.5 }
 
 local HIT_SOUNDS = {
@@ -358,8 +358,8 @@ local function materialOf(ent)
     return "metal"
 end
 
--- Casse « à la Minecraft » : particules et bruit de bloc cassé dans Minecraft, aux blocs
--- couverts par l'objet (au plus 6).
+-- "Minecraft-style" breaking: particles and block-break sound in Minecraft, at the blocks
+-- covered by the object (at most 6).
 local function minecraftBreak(ent, mat)
     local base, o = GC.Base(), GC.Origin
     if not base or not o or not GC.SendEvent then return end
@@ -390,7 +390,7 @@ net.Receive("garrycraft_mine", function(_, ply)
     if cls == "garrycraft_terrain" or cls == "garrycraft_mob" then return end
     if hit:DistToSqr(ply:EyePos()) > (6 * GC.SCALE) ^ 2 then return end
     if cls == "garrycraft_block" then
-        -- Bloc détaché : cassé d'un coup (comme un bloc tendre), il tombe en objet à ramasser.
+        -- Detached block: broken in one hit (like a soft block), it drops as an item to pick up.
         local base, o = GC.Base(), GC.Origin
         if base and o and GC.SendEvent then
             local x, y, z = GC.ToMinecraft(base, ent:GetPos(), o.x, o.y, o.z)
@@ -416,11 +416,11 @@ net.Receive("garrycraft_mine", function(_, ply)
     local mat = living and "flesh" or materialOf(ent)
     ent:EmitSound(string.format(HIT_SOUNDS[mat] or HIT_SOUNDS.metal, math.random(1, 3)), 70)
     if living then
-        ent:TakeDamageInfo(info) -- PNJ : dégâts normaux de GMod
+        ent:TakeDamageInfo(info) -- NPC: normal GMod damage
         return
     end
     if ent:Health() > 0 then
-        -- Caisses et objets cassables : dégâts normaux, fissures selon la vie restante.
+        -- Crates and breakable objects: normal damage, cracks according to the remaining health.
         ent.GarryCraftMaxHealth = ent.GarryCraftMaxHealth or math.max(ent:GetMaxHealth(), ent:Health())
         if ent:Health() - amount <= 0 then minecraftBreak(ent, mat) end
         ent:TakeDamageInfo(info)
@@ -431,7 +431,7 @@ net.Receive("garrycraft_mine", function(_, ply)
         return
     end
 
-    -- Objet incassable dans GMod (canapé, frigo...) : il se « mine » comme un bloc.
+    -- Unbreakable object in GMod (couch, fridge...): it is "mined" like a block.
     local phys = ent:GetPhysicsObject()
     local mass = IsValid(phys) and phys:GetMass() or 50
     if IsValid(phys) and ent:GetMoveType() == MOVETYPE_VPHYSICS then
@@ -444,11 +444,11 @@ net.Receive("garrycraft_mine", function(_, ply)
         minecraftBreak(ent, mat)
         ent:Remove()
     else
-        ent:SetNW2Float("garrycraft_mined", ent.GarryCraftMined / need) -- fissures (client)
+        ent:SetNW2Float("garrycraft_mined", ent.GarryCraftMined / need) -- cracks (client)
     end
 end)
 
--- Comme un bloc qu'on arrête de miner : les fissures disparaissent au bout de quelques secondes.
+-- Like a block you stop mining: the cracks disappear after a few seconds.
 timer.Create("GarryCraft_MinedDecay", 1, 0, function()
     local now = CurTime()
     for _, ent in ipairs(ents.GetAll()) do
@@ -459,9 +459,9 @@ timer.Create("GarryCraft_MinedDecay", 1, 0, function()
     end
 end)
 
--- Eau, lave et feu de Minecraft ---------------------------------------------------------------
--- Dans l'eau, les objets flottent (le bois mieux que le métal) et s'éteignent ; dans la lave
--- ou le feu, objets et PNJ prennent feu.
+-- Minecraft water, lava and fire -------------------------------------------------------------
+-- In water, objects float (wood better than metal) and are put out; in lava
+-- or fire, objects and NPCs catch fire.
 timer.Create("GarryCraft_Fluids", 0.05, 0, function()
     local t, base = GC.Terrain, GC.Base()
     if not t or not base then return end
@@ -489,8 +489,8 @@ timer.Create("GarryCraft_Fluids", 0.05, 0, function()
     end
 end)
 
--- PNJ suspendus en l'air : quand le bloc Minecraft sous leurs pieds disparaît (cassé, poussé par
--- un piston...), GMod ne s'en aperçoit pas toujours. Rien sous les pieds : on les fait tomber.
+-- NPCs hanging in the air: when the Minecraft block under their feet disappears (broken, pushed by
+-- a piston...), GMod does not always notice. Nothing under their feet: we make them fall.
 timer.Create("GarryCraft_NpcGround", 0.5, 0, function()
     if not GC.Base() then return end
     for _, npc in ipairs(ents.GetAll()) do
@@ -509,20 +509,20 @@ timer.Create("GarryCraft_NpcGround", 0.5, 0, function()
     end
 end)
 
--- Physgun et Gravity Gun sur les mobs Minecraft (voir client/garrycraft_grab.lua) ---------------
--- Le client envoie les clics ; ici on vise depuis les yeux du joueur (la caméra Minecraft) : le
--- viseur doit passer n'importe où sur le corps du mob (avec un peu de marge). Le mob est tenu par
--- le point attrapé, 20 fois par seconde, puis lâché ou projeté. Minecraft déplace le vrai mob
--- (événement « T id x y z vx vy vz », vitesse en blocs par tick). Le joueur porte le mob tenu
--- (garrycraft_held) : le client dessine le rayon courbe du Physgun jusqu'à lui.
+-- Physgun and Gravity Gun on Minecraft mobs (see client/garrycraft_grab.lua) -------------------
+-- The client sends the clicks; here we aim from the player's eyes (the Minecraft camera): the
+-- crosshair may cross the mob's body anywhere (with a small margin). The mob is held by
+-- the grabbed point, 20 times per second, then dropped or launched. Minecraft moves the real mob
+-- ("T id x y z vx vy vz" event, speed in blocks per tick). The player carries the held mob
+-- (garrycraft_held): the client draws the curved Physgun beam to it.
 util.AddNetworkString("garrycraft_grab")
 local GRAB_PHYSGUN, RELEASE, GRAVGUN_TOGGLE, PUNT = 1, 2, 3, 4
 local PHYSGUN_RANGE, GRAVGUN_RANGE, GRAVGUN_HOLD = 4096, 6 * 40, 2.5 * 40
 local PUNT_SPEED = 1400
-local MARGIN = 8 -- unités de marge autour du corps du mob
-local holding = {} -- joueur -> { mob, dist, offset, gun, last, lastTime }
+local MARGIN = 8 -- units of margin around the mob body
+local holding = {} -- player -> { mob, dist, offset, gun, last, lastTime }
 
--- Intersection rayon / boîte alignée (méthode des « dalles ») : distance d'entrée, ou nil.
+-- Ray / axis-aligned box intersection ("slab" method): entry distance, or nil.
 local function rayBox(origin, dir, mins, maxs)
     local tmin, tmax = 0, math.huge
     for _, axis in ipairs({ "x", "y", "z" }) do
@@ -545,8 +545,8 @@ local function blockedByTerrain(from, to)
     return tr.Hit
 end
 
--- Mob visé : celui dont le corps croise le viseur le plus près ; à défaut (Gravity Gun), le plus
--- proche du viseur dans un cône de 10°. Renvoie le mob, la distance et le point attrapé.
+-- Aimed mob: the one whose body crosses the crosshair closest; otherwise (Gravity Gun), the one
+-- closest to the crosshair within a 10° cone. Returns the mob, the distance and the grabbed point.
 local function aimedMob(ply, range, cone)
     local eye, aim = ply:EyePos(), ply:GetAimVector()
     local best, bestDist
@@ -582,7 +582,7 @@ local function sendMob(mob, feet, velocity)
     local base, o = GC.Base(), GC.Origin
     if not base or not o or not GC.SendEvent or not IsValid(mob) then return end
     local x, y, z = GC.ToMinecraft(base, feet, o.x, o.y, o.z)
-    local k = 1 / GC.SCALE / 20 -- unités Source par seconde -> blocs par tick
+    local k = 1 / GC.SCALE / 20 -- Source units per second -> blocks per tick
     local vx = math.Clamp(velocity.x * k, -4, 4)
     local vy = math.Clamp(velocity.z * k, -4, 4)
     local vz = math.Clamp(-velocity.y * k, -4, 4)
@@ -590,8 +590,8 @@ local function sendMob(mob, feet, velocity)
     mob:MoveTo(feet)
 end
 
--- Contour lumineux bleu (comme celui du Physgun sur les objets GMod) sur le mob tenu : c'est
--- Minecraft qui le dessine (effet « surbrillance »), événement « G id 1/0 ».
+-- Blue glowing outline (like the Physgun one on GMod objects) on the held mob: it is
+-- drawn by Minecraft (glowing effect), "G id 1/0" event.
 local function glow(mob, on)
     if IsValid(mob) and GC.SendEvent then GC.SendEvent(string.format("G %d %d", mob:GetMcId(), on and 1 or 0)) end
 end
@@ -616,7 +616,7 @@ local function release(ply, velocity)
     if IsValid(ply) then ply:SetNW2Entity("garrycraft_held", NULL) end
     if not h then return end
     if h.kind == "block" then
-        -- Bloc détaché : un vrai objet physique, il garde son élan (ou reçoit celui du tir).
+        -- Detached block: a real physics object, it keeps its momentum (or gets the one from the launch).
         if IsValid(h.mob) then
             h.mob.GarryCraftHeld = nil
             local phys = h.mob:GetPhysicsObject()
@@ -631,8 +631,8 @@ local function release(ply, velocity)
     glow(h.mob, false)
 end
 
--- Blocs Minecraft attrapés : on demande à Minecraft de retirer le bloc visé (« D x y z demande »),
--- qui répond (« BD demande x y z nom ») ; on crée alors le cube physique et on le tient ou le lance.
+-- Grabbed Minecraft blocks: we ask Minecraft to remove the aimed block ("D x y z request"),
+-- which answers ("BD request x y z name"); we then create the physics cube and hold or launch it.
 local pendingDetach, detachSeq = {}, 0
 
 local function aimedTerrain(ply, range)
@@ -641,7 +641,7 @@ local function aimedTerrain(ply, range)
     if tr.Hit and IsValid(tr.Entity) and tr.Entity:GetClass() == "garrycraft_terrain" then return tr end
 end
 
--- Attraper les blocs de Minecraft au Physgun / Gravity Gun : désactivé (à la demande).
+-- Grabbing Minecraft blocks with the Physgun / Gravity Gun: disabled (on request).
 GC.GrabBlocks = false
 local function requestDetach(ply, tr, gun, action, dist)
     if not GC.GrabBlocks then return end
@@ -666,8 +666,8 @@ function GC.OnBlockDetached(request, x, y, z, name)
     block:Spawn()
     block:Activate()
     block.GarryCraftRestAt = nil
-    -- Le terrain GMod contient encore ce bloc pendant un instant (jusqu'à sa mise à jour) : le cube
-    -- n'entre en collision avec rien pendant une demi-seconde, pour ne pas naître coincé dedans.
+    -- The GMod terrain still contains this block for a moment (until it updates): the cube
+    -- collides with nothing for half a second, so that it is not born stuck inside it.
     block:SetCollisionGroup(COLLISION_GROUP_IN_VEHICLE)
     timer.Simple(0.5, function()
         if IsValid(block) then block:SetCollisionGroup(COLLISION_GROUP_NONE) end
@@ -698,13 +698,13 @@ net.Receive("garrycraft_grab", function(_, ply)
             local tr = aimedTerrain(ply, PHYSGUN_RANGE)
             if tr then requestDetach(ply, tr, "weapon_physgun", "hold", tr.Fraction * PHYSGUN_RANGE) end
         end
-        grabLog("Physgun : " .. (mob and ("mob " .. mob:GetMcType() .. " attrapé") or "aucun mob visé"))
+        grabLog("Physgun: " .. (mob and ("mob " .. mob:GetMcType() .. " grabbed") or "no mob aimed at"))
     elseif action == RELEASE then
         for _, req in pairs(pendingDetach) do
             if req.ply == ply and req.gun == "weapon_physgun" then req.released = true end
         end
         if h and h.gun == "weapon_physgun" then
-            -- Lâché avec l'élan du dernier mouvement.
+            -- Dropped with the momentum of the last movement.
             local now = CurTime()
             local feet = ply:EyePos() + ply:GetAimVector() * h.dist - h.offset
             local dt = math.max(now - (h.lastTime or now), 0.02)
@@ -720,11 +720,11 @@ net.Receive("garrycraft_grab", function(_, ply)
                 if tr then requestDetach(ply, tr, "weapon_physcannon", "hold", GRAVGUN_HOLD) end
             end
             if mob then
-                -- Le Gravity Gun ramène le mob devant lui, tenu par son milieu.
+                -- The Gravity Gun pulls the mob in front of it, held by its middle.
                 hold(ply, mob, GRAVGUN_HOLD, mob:GetPos() + Vector(0, 0, (mob.boxH or 40) / 2), "weapon_physcannon")
                 ply:EmitSound("weapons/physcannon/physcannon_pickup.wav")
             end
-            grabLog("Gravity Gun : " .. (mob and ("mob " .. mob:GetMcType() .. " attrapé") or "aucun mob à portée"))
+            grabLog("Gravity Gun: " .. (mob and ("mob " .. mob:GetMcType() .. " grabbed") or "no mob in range"))
         end
     elseif action == PUNT then
         local aim = ply:GetAimVector()
@@ -737,7 +737,7 @@ net.Receive("garrycraft_grab", function(_, ply)
                 local tr = aimedTerrain(ply, GRAVGUN_RANGE)
                 if tr then requestDetach(ply, tr, "weapon_physcannon", "punt", 0) end
             end
-            grabLog("Gravity Gun (tir) : " .. (mob and ("mob " .. mob:GetMcType() .. " projeté") or "aucun mob à portée"))
+            grabLog("Gravity Gun (launch): " .. (mob and ("mob " .. mob:GetMcType() .. " launched") or "no mob in range"))
             if mob then
                 sendMob(mob, mob:GetPos() + Vector(0, 0, 4), aim * PUNT_SPEED * 0.7)
                 ply:EmitSound("weapons/physcannon/superphys_launch" .. math.random(1, 4) .. ".wav")
@@ -758,7 +758,7 @@ timer.Create("GarryCraft_HoldMobs", 0, 0, function()
                 holding[ply] = nil
             end
         elseif h.kind == "block" then
-            -- Le cube suit la visée en restant un objet physique (il cogne, il pousse).
+            -- The cube follows the aim while staying a physics object (it bumps, it pushes).
             local phys = h.mob:GetPhysicsObject()
             if IsValid(phys) then
                 local target = ply:EyePos() + ply:GetAimVector() * h.dist
@@ -776,10 +776,10 @@ timer.Create("GarryCraft_HoldMobs", 0, 0, function()
     end
 end)
 
--- PNJ dans l'eau Minecraft : ils flottent à la surface, la tête et les épaules hors de l'eau, en
--- se balançant, et nagent vers leur ennemi (ou restent sur place). À chaque tick du serveur. ----
+-- NPCs in Minecraft water: they float at the surface, head and shoulders out of the water,
+-- bobbing, and swim toward their enemy (or stay in place). Every server tick. ----------------
 local function waterSurface(t, base, pos)
-    -- Hauteur Source du haut de la colonne d'eau au-dessus de ce point (nil si pas d'eau).
+    -- Source height of the top of the water column above this point (nil if no water).
     local s = GC.SCALE
     local probe = Vector(pos.x, pos.y, pos.z)
     if GC.TerrainCode(t, base, probe) ~= 50 then return nil end
@@ -788,9 +788,9 @@ local function waterSurface(t, base, pos)
         if GC.TerrainCode(t, base, above) ~= 50 then break end
         probe = above
     end
-    -- Haut du bloc d'eau trouvé : on arrondit au bloc Minecraft.
+    -- Top of the water block found: rounded to the Minecraft block.
     local _, y = GC.ToMinecraft(base, probe, GC.Origin.x, GC.Origin.y, GC.Origin.z)
-    return base.z + (math.floor(y) + 1 - GC.Origin.y) * s - 4 -- l'eau est un peu sous le bloc
+    return base.z + (math.floor(y) + 1 - GC.Origin.y) * s - 4 -- the water is slightly below the block
 end
 
 hook.Add("Think", "GarryCraft_NpcSwim", function()
@@ -808,10 +808,10 @@ hook.Add("Think", "GarryCraft_NpcSwim", function()
                     npc.GarryCraftSwimming = true
                     npc:EmitSound("player/footsteps/wade" .. math.random(1, 8) .. ".wav", 70)
                 end
-                -- Hauteur visée : 65 % du corps sous l'eau, avec un léger balancement.
+                -- Target height: 65% of the body under water, with a slight bobbing.
                 local targetZ = surface - height * 0.65 + math.sin(now * 2 + npc:EntIndex()) * 2
                 local newPos = Vector(pos.x, pos.y, Lerp(0.15, pos.z, targetZ))
-                -- Nage vers l'ennemi, à vitesse de brasse.
+                -- Swims toward the enemy, at breaststroke speed.
                 local enemy = npc:GetEnemy()
                 if IsValid(enemy) then
                     local dir = enemy:GetPos() - pos
@@ -837,8 +837,8 @@ hook.Add("Think", "GarryCraft_NpcSwim", function()
     end
 end)
 
--- Relations PNJ / mobs remises à jour régulièrement (un PNJ qui change d'humeur, un mob qui
--- arrive pendant un combat...).
+-- NPC / mob relationships refreshed regularly (an NPC changing its mood, a mob
+-- arriving during a fight...).
 timer.Create("GarryCraft_MobRelations", 2, 0, function()
     if not next(mobs) then return end
     for _, npc in ipairs(ents.FindByClass("npc_*")) do
@@ -848,9 +848,9 @@ timer.Create("GarryCraft_MobRelations", 2, 0, function()
     end
 end)
 
--- Objets et PNJ en feu : le feu passe aux blocs Minecraft autour (une fois par seconde chacun).
--- Minecraft choisit une case d'air posée sur un bloc solide (événement « F x y z rayon »), et le
--- feu se propage ensuite tout seul au bois, aux feuilles, à la laine...
+-- Burning objects and NPCs: the fire spreads to the Minecraft blocks around (once per second each).
+-- Minecraft picks an air cell resting on a solid block ("F x y z radius" event), and the
+-- fire then spreads by itself to wood, leaves, wool...
 timer.Create("GarryCraft_FireSpread", 1, 0, function()
     local base, o = GC.Base(), GC.Origin
     if not base or not o or not GC.SendEvent then return end
@@ -866,9 +866,9 @@ timer.Create("GarryCraft_FireSpread", 1, 0, function()
     end
 end)
 
--- PNJ de GMod -> Minecraft (npcs.txt) : Minecraft place à leur place un double invisible que ses
--- monstres attaquent (zombies, squelettes, araignées...). Les coups reçus par ce double reviennent
--- au PNJ (mc_events.txt : « N idPNJ dégâts »). ------------------------------------------------
+-- GMod NPCs -> Minecraft (npcs.txt): Minecraft puts an invisible double in their place that its
+-- monsters attack (zombies, skeletons, spiders...). The hits taken by that double go back
+-- to the NPC (mc_events.txt: "N npcId damage"). ---------------------------------------------
 local npcSeq = 0
 timer.Create("GarryCraft_Npcs", 0.1, 0, function()
     local base, o = GC.Base(), GC.Origin
@@ -888,17 +888,17 @@ timer.Create("GarryCraft_Npcs", 0.1, 0, function()
     GC.WriteData("garrycraft/npcs.txt", "GN1 " .. npcSeq .. "\n" .. table.concat(out, "\n") .. "\n")
 end)
 
--- Hors de la zone de terrain connue (24 blocs autour du joueur), il n'y a pas de sol dans GMod :
--- objets, corps et PNJ y sont figés sur place au lieu de tomber, et repartent dès que leur sol est
--- de nouveau connu. (On ne touche pas aux objets gelés par le joueur au Physgun.) ---------------
+-- Outside the known terrain zone (24 blocks around the player), there is no ground in GMod:
+-- objects, bodies and NPCs are frozen in place there instead of falling, and resume as soon as
+-- their ground is known again. (Objects frozen by the player with the Physgun are left alone.) ----
 local function insideTerrain(t, base, pos)
     local x, y, z = GC.ToMinecraft(base, pos, t.ox, t.oy, t.oz)
-    -- Une marge d'un bloc : la case du bord n'a pas forcément ses voisines.
+    -- One block of margin: the edge cell does not necessarily have its neighbors.
     if x >= t.minX + 1 and x < t.minX + t.sx - 1 and z >= t.minZ + 1 and z < t.minZ + t.sz - 1
         and y >= t.minY + 1 and y < t.minY + t.sy - 1 then
         return true
     end
-    -- Terrain lointain : au-dessus d'un sol connu dont la collision est construite.
+    -- Far terrain: above a known ground whose collision is built.
     local f = GC.FarTerrain
     if f and f.ox == t.ox and f.oy == t.oy and f.oz == t.oz and GC.FarChunkReady then
         local fx, fz = math.floor(x), math.floor(z)
@@ -940,7 +940,7 @@ timer.Create("GarryCraft_OutsideTerrain", 0.1, 0, function()
             and not (ent:IsVehicle() and IsValid(ent:GetDriver())) then
             local inside = insideTerrain(t, base, ent:WorldSpaceCenter())
             if not inside and not ent.GarryCraftOutside then
-                -- Un objet déjà gelé par le joueur reste à lui : on ne le note pas.
+                -- An object already frozen by the player stays theirs: we do not record it.
                 local phys = ent:GetPhysicsObject()
                 if ent:IsNPC() or not IsValid(phys) or phys:IsMotionEnabled() then
                     setFrozen(ent, true)
@@ -952,8 +952,8 @@ timer.Create("GarryCraft_OutsideTerrain", 0.1, 0, function()
     end
 end)
 
--- Un bloc détaché qui reste au repos 2 secondes redevient un bloc Minecraft, à la case où il est
--- (sauf s'il est gelé au Physgun : il reste alors suspendu, comme un objet GMod). ---------------
+-- A detached block that stays at rest for 2 seconds becomes a Minecraft block again, in the cell
+-- it is in (unless it is frozen with the Physgun: it then stays suspended, like a GMod object). ----
 timer.Create("GarryCraft_BlocksBack", 0.5, 0, function()
     local base, o, t = GC.Base(), GC.Origin, GC.Terrain
     if not base or not o or not t or not GC.SendEvent then return end
@@ -976,8 +976,8 @@ timer.Create("GarryCraft_BlocksBack", 0.5, 0, function()
     end
 end)
 
--- Liaisons du Tool Gun accrochées à un bloc Minecraft (ancrées au « monde ») : si le bloc est
--- cassé, la liaison lâche et ce qui y pendait tombe. -------------------------------------------
+-- Tool Gun constraints attached to a Minecraft block (anchored to the "world"): if the block is
+-- broken, the constraint lets go and whatever hung from it falls. ------------------------------
 local function anchorStillThere(t, base, pos)
     local c = GC.TerrainCode(t, base, pos)
     if c == 49 or c == 53 then return true end
@@ -1009,9 +1009,9 @@ timer.Create("GarryCraft_ToolAnchors", 1, 0, function()
     end
 end)
 
--- Redstone <-> GMod (voir RedstoneLink.java) ----------------------------------------------------
--- Récepteurs : lampes, lumières, propulseurs, émetteurs (allumés / éteints) et dynamite (qui
--- explose). Boutons GMod : sources d'énergie dans Minecraft quand ils sont enfoncés.
+-- Redstone <-> GMod (see RedstoneLink.java) ----------------------------------------------------
+-- Receivers: lamps, lights, thrusters, emitters (on / off) and dynamite (which
+-- explodes). GMod buttons: power sources in Minecraft while they are pressed.
 local function isReceiver(ent)
     local c = ent:GetClass()
     if c == "gmod_button" then return false end
@@ -1058,10 +1058,10 @@ function GC.OnRedstone(id, on)
     end
 end
 
--- Objets GMod dans l'inventaire Minecraft ------------------------------------------------------
--- Clic droit (main Minecraft) sur un objet GMod : il disparaît dans l'inventaire (« GI modèle »,
--- un papier « GMod : nom ») ; un bloc détaché redevient l'objet du bloc (« GB nom »). Clic droit
--- avec ce papier en main : l'objet est reposé là où on vise, et un papier est retiré (« GT »).
+-- GMod objects in the Minecraft inventory -------------------------------------------------------
+-- Right click (Minecraft hand) on a GMod object: it vanishes into the inventory ("GI model",
+-- a "GMod: name" paper); a detached block becomes the block item again ("GB name"). Right click
+-- with that paper in hand: the object is put back where you aim, and one paper is removed ("GT").
 local REACH = 4.5 * 40
 
 local function aimFromHost()
@@ -1096,11 +1096,11 @@ function GC.OnPlaceRequest(model)
     local prop = ents.Create("prop_physics")
     if not IsValid(prop) then return end
     prop:SetModel(model)
-    prop:SetAngles(Angle(0, ply:EyeAngles().y + 180, 0)) -- tourné vers le joueur
+    prop:SetAngles(Angle(0, ply:EyeAngles().y + 180, 0)) -- facing the player
     prop:SetPos(tr.HitPos)
     prop:Spawn()
     prop:DrawShadow(false)
-    -- Posé contre la surface visée, sans s'y enfoncer.
+    -- Placed against the aimed surface, without sinking into it.
     local mins = prop:OBBMins()
     local push = tr.HitNormal.z > 0.7 and -mins.z or prop:BoundingRadius() * 0.6
     prop:SetPos(tr.HitPos + tr.HitNormal * (push + 1))
@@ -1110,24 +1110,24 @@ function GC.OnPlaceRequest(model)
     GC.SendEvent("GT " .. model)
 end
 
--- Véhicule conduit : jamais gelé (un véhicule gelé hors zone puis pris en main restait bloqué).
--- Et un diagnostic au journal pendant la conduite : gel, vitesse, roues au sol ou non.
+-- Driven vehicle: never frozen (a vehicle frozen out of range and then taken stayed stuck).
+-- And a diagnostic in the log while driving: frozen, speed, wheels on the ground or not.
 hook.Add("PlayerEnteredVehicle", "GarryCraft_VehicleUnfreeze", function(ply, veh)
     if not IsValid(veh) then return end
     if veh.GarryCraftOutside then setFrozen(veh, false) end
-    -- Véhicule enfoncé dans le terrain (roues enterrées) : remis sur le sol.
+    -- Vehicle sunk into the terrain (buried wheels): put back on the ground.
     local tr = GC.RawTraceLine({ start = veh:GetPos() + Vector(0, 0, 300), endpos = veh:GetPos() - Vector(0, 0, 100),
         filter = function(e) return IsValid(e) and e:GetClass() == "garrycraft_terrain" end, ignoreworld = true })
     if tr.Hit and tr.HitPos.z > veh:GetPos().z + 2 then
         veh:SetPos(Vector(veh:GetPos().x, veh:GetPos().y, tr.HitPos.z + 8))
-        log(string.format("Véhicule enfoncé de %.0f unités : remis sur le sol", tr.HitPos.z - veh:GetPos().z + 8))
+        log(string.format("Vehicle sunk by %.0f units: put back on the ground", tr.HitPos.z - veh:GetPos().z + 8))
     end
     local phys = veh:GetPhysicsObject()
     if IsValid(phys) then
         phys:EnableMotion(true)
         phys:Wake()
     end
-    log(string.format("Véhicule %s pris : gelé avant=%s, objets physiques=%d", veh:GetClass(),
+    log(string.format("Vehicle %s taken: frozen before=%s, physics objects=%d", veh:GetClass(),
         tostring(veh.GarryCraftOutside or false), veh:GetPhysicsObjectCount()))
 end)
 
@@ -1147,12 +1147,12 @@ timer.Create("GarryCraft_VehicleDiag", 1, 0, function()
                     local pos = p:GetPos()
                     local tr = GC.RawTraceLine({ start = pos + Vector(0, 0, 40), endpos = pos - Vector(0, 0, 200),
                         filter = veh, mask = MASK_SOLID })
-                    parts[#parts + 1] = string.format("%d:%s sol=%s %.0f", i, p:IsMotionEnabled() and "libre" or "GELE",
-                        tr.Hit and (IsValid(tr.Entity) and tr.Entity:GetClass() or "monde") or "rien",
+                    parts[#parts + 1] = string.format("%d:%s ground=%s %.0f", i, p:IsMotionEnabled() and "free" or "FROZEN",
+                        tr.Hit and (IsValid(tr.Entity) and tr.Entity:GetClass() or "world") or "nothing",
                         tr.Hit and (pos.z - tr.HitPos.z) or -1)
                 end
             end
-            log(string.format("Diag véhicule %s : vitesse %.0f, %s", veh:GetClass(),
+            log(string.format("Vehicle diag %s: speed %.0f, %s", veh:GetClass(),
                 IsValid(phys) and phys:GetVelocity():Length() or -1, table.concat(parts, " | ")))
         end
     end

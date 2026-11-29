@@ -1,14 +1,14 @@
--- GarryCraft, côté client de Garry's Mod.
--- Physgun et Gravity Gun sur les mobs Minecraft : on envoie seulement les clics au serveur, qui
--- vise lui-même (les boîtes des mobs n'existent vraiment que côté serveur) et tient le mob
--- (voir garrycraft_world.lua).
---   Physgun : clic gauche maintenu sur un mob = le tenir ; relâcher = le lâcher avec l'élan.
---   Gravity Gun : clic droit = attraper / lâcher (portée 6 blocs) ; clic gauche = projeter.
+-- GarryCraft, Garry's Mod client side.
+-- Physgun and Gravity Gun on Minecraft mobs: we only send the clicks to the server, which
+-- aims by itself (the mob boxes only really exist server-side) and holds the mob
+-- (see garrycraft_world.lua).
+--   Physgun: left click held on a mob = hold it; release = drop it with momentum.
+--   Gravity Gun: right click = grab / drop (6-block range); left click = launch.
 
 if not GarryCraft then include("autorun/garrycraft_shared.lua") end
 local GC = GarryCraft
 
--- Actions envoyées au serveur
+-- Actions sent to the server
 local GRAB_PHYSGUN, RELEASE, GRAVGUN_TOGGLE, PUNT = 1, 2, 3, 4
 
 local lastAttack, lastSecondary = false, nil
@@ -38,8 +38,8 @@ hook.Add("Think", "GarryCraft_Grab", function()
     end
 end)
 
--- Rayon du Physgun jusqu'au mob tenu : courbe comme sur un objet GMod (il part dans la direction
--- visée puis se plie vers le point attrapé), avec la lueur au bout, à la couleur du Physgun.
+-- Physgun beam to the held mob: curved as on a GMod object (it leaves in the aimed
+-- direction then bends toward the grabbed point), with the glow at the end, in the Physgun color.
 local beamMat = Material("sprites/physbeama")
 local glowMat = Material("sprites/physg_glow1")
 if glowMat:IsError() then glowMat = Material("sprites/glow04_noz") end
@@ -57,14 +57,14 @@ local function muzzle(ply)
         local att = id and id > 0 and vm:GetAttachment(id)
         if att then return att.Pos end
     end
-    -- À défaut : un peu sous et à droite de la caméra, là où est le canon.
+    -- Otherwise: a little below and to the right of the camera, where the barrel is.
     local ang = GC.CameraAngles()
     return GC.CameraPos() + ang:Forward() * 30 + ang:Right() * 8 - ang:Up() * 8
 end
 
 hook.Add("DrawPhysgunBeam", "GarryCraft_MobBeam", function(ply, wep, on, target, bone, hitPos)
-    -- Seulement pour un mob ou un bloc Minecraft tenu par nous ; sinon, le vrai rayon de GMod.
-    -- (Une entité « vide » transmise par le réseau peut valoir le monde : on vérifie la classe.)
+    -- Only for a Minecraft mob or block held by us; otherwise, the real GMod beam.
+    -- (An "empty" entity sent over the network may be the world: we check the class.)
     local mob = ply:GetNW2Entity("garrycraft_held")
     if not IsValid(mob) or not GC.CameraPos then return end
     local class = mob:GetClass()
@@ -72,7 +72,7 @@ hook.Add("DrawPhysgunBeam", "GarryCraft_MobBeam", function(ply, wep, on, target,
     local pose = GC.ClientPose and GC.ClientPose()
     local start
     if ply == LocalPlayer() and pose and not pose.firstPerson then
-        -- Vue à la troisième personne : l'arme dans les mains du joueur GMod dessiné.
+        -- Third-person view: the weapon in the hands of the drawn GMod player.
         local att = wep:GetAttachment(1)
         start = att and att.Pos or wep:GetPos()
     else
@@ -99,5 +99,5 @@ hook.Add("DrawPhysgunBeam", "GarryCraft_MobBeam", function(ply, wep, on, target,
     local pulse = 18 + math.sin(CurTime() * 12) * 3
     render.DrawSprite(finish, pulse, pulse, color)
     render.DrawSprite(start, 10, 10, color)
-    return false -- notre rayon remplace celui de GMod (qui irait tout droit)
+    return false -- our beam replaces GMod's (which would go straight)
 end)

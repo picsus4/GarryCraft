@@ -1,17 +1,17 @@
--- GarryCraft, côté client de Garry's Mod.
--- Étape 8 : les objets de GMod sont éclairés par la lumière de Minecraft (jour, nuit, grottes,
--- torches). Minecraft écrit la lumière de chaque bloc autour du joueur dans
--- garrysmod/data/garrycraft/light.txt ; chaque objet prend celle du bloc où il se trouve.
+-- GarryCraft, Garry's Mod client side.
+-- Step 8: GMod objects are lit by Minecraft's light (day, night, caves,
+-- torches). Minecraft writes the light of each block around the player into
+-- garrysmod/data/garrycraft/light.txt; each object takes the light of the block it is in.
 
 if not GarryCraft then include("autorun/garrycraft_shared.lua") end
 local GC = GarryCraft
 
 local LIGHT_FILE = "garrycraft/light.txt"
-local STALE_AFTER = 1.5 -- secondes sans nouvelle lumière : GMod reprend son propre éclairage
+local STALE_AFTER = 1.5 -- seconds without new light: GMod goes back to its own lighting
 local cvLight = CreateClientConVar("garrycraft_lumiere", "1", false, false,
-    "Éclaire les objets GMod avec la lumière de Minecraft (jour/nuit, torches)")
+    "Lights GMod objects with Minecraft's light (day/night, torches)")
 
-local grid          -- dernière grille de lumière lue
+local grid          -- last light grid read
 local lastSeq = -1
 local lastFresh = 0
 local nextRead = 0
@@ -43,7 +43,7 @@ local function readGrid()
     lastSeq, lastFresh, grid = n[2], RealTime(), g
     if not announced then
         announced = true
-        log(string.format("Lumière de Minecraft reçue (jour = %d %%)", math.floor(g.day * 100 + 0.5)))
+        log(string.format("Minecraft light received (day = %d %%)", math.floor(g.day * 100 + 0.5)))
     end
 end
 
@@ -55,7 +55,7 @@ end
 local HEXV = {}
 for i = 0, 15 do HEXV[string.byte(string.format("%x", i))] = i end
 
--- Lumière du ciel et des blocs (0 à 15) du bloc Minecraft qui contient ce point Source.
+-- Sky and block light (0 to 15) of the Minecraft block containing this Source point.
 local function cellLight(base, p)
     local g, s = grid, GC.SCALE
     local x = math.floor(g.ox + (p.x - base.x) / s) - g.minX
@@ -66,8 +66,8 @@ local function cellLight(base, p)
     return HEXV[string.byte(g.data, i)] or 0, HEXV[string.byte(g.data, i + 1)] or 0
 end
 
--- Courbe de luminosité de Minecraft, avec le réglage de luminosité par défaut (50 %) :
--- valeur affichée à l'écran, de 0 à 1.
+-- Minecraft brightness curve, with the default brightness setting (50%):
+-- value shown on screen, from 0 to 1.
 local function curve(level)
     local f = math.Clamp(level, 0, 15) / 15
     local v = f / (4 - 3 * f)
@@ -75,7 +75,7 @@ local function curve(level)
     return 0.04 + 0.96 * (v + (bright - v) * 0.5)
 end
 
--- Source attend une intensité linéaire, pas une valeur d'écran : on convertit.
+-- Source expects a linear intensity, not a screen value: we convert.
 local function linear(v)
     return v ^ 2.2
 end
@@ -83,9 +83,9 @@ end
 local NIGHT, DAY, TORCH = Vector(0.75, 0.82, 1.0), Vector(1, 1, 1), Vector(1.0, 0.86, 0.68)
 local SUNSET = Vector(1.0, 0.78, 0.56)
 
--- Lumière lissée : moyenne pondérée des 8 cases autour du point (comme l'éclairage doux de
--- Minecraft), sans compter les cases pleines (lumière 0 dans les blocs solides). Plus de saut
--- brutal quand un objet passe d'une case à l'autre.
+-- Smoothed light: weighted average of the 8 cells around the point (like Minecraft's smooth
+-- lighting), not counting full cells (light 0 inside solid blocks). No more sudden
+-- jump when an object moves from one cell to the next.
 local function levelsAt(base, p)
     local g, s = grid, GC.SCALE
     local fx = g.ox + (p.x - base.x) / s - g.minX - 0.5
@@ -117,8 +117,8 @@ local function levelsAt(base, p)
     return nil
 end
 
--- Couleur d'une lumière (niveaux du ciel et des blocs) selon l'heure : nuit bleutée, jour blanc,
--- lever et coucher du soleil orangés ; torches chaudes qui vacillent très légèrement.
+-- Color of a light (sky and block levels) by time of day: bluish night, white day,
+-- orange sunrise and sunset; warm torches that flicker very slightly.
 local function colorFrom(sky, blk, flicker)
     local day = grid.day
     local vs = curve(sky - (1 - day) * 11)
@@ -144,9 +144,9 @@ local function lightColor(pos)
     return colorFrom(sky, blk)
 end
 
--- Éclairage par face (cube d'ambiance de Source : +X, -X, +Y, -Y, +Z, -Z) : chaque face prend la
--- lumière du côté où elle regarde. Un objet près d'une torche est éclairé de ce côté-là et
--- sombre de l'autre ; le dessous est plus sombre que le dessus.
+-- Per-face lighting (Source ambient cube: +X, -X, +Y, -Y, +Z, -Z): each face takes the
+-- light from the side it faces. An object near a torch is lit on that side and
+-- dark on the other; the bottom is darker than the top.
 local BOX_DIRS = { Vector(1, 0, 0), Vector(-1, 0, 0), Vector(0, 1, 0), Vector(0, -1, 0), Vector(0, 0, 1), Vector(0, 0, -1) }
 local FACE_GAIN = { 0.85, 0.85, 0.85, 0.85, 1.0, 0.55 }
 local function lightBox(pos, radius)
@@ -159,7 +159,7 @@ local function lightBox(pos, radius)
     for i, d in ipairs(BOX_DIRS) do
         local sky, blk = levelsAt(base, pos + d * reach)
         local c = sky and colorFrom(sky, blk, flicker) or center
-        -- Moitié de la face, moitié du centre : contraste doux, jamais de face noire au soleil.
+        -- Half from the face, half from the center: soft contrast, never a black face in the sun.
         local g = FACE_GAIN[i]
         box[i] = Vector((c.x * 0.6 + center.x * 0.4) * g, (c.y * 0.6 + center.y * 0.4) * g,
             (c.z * 0.6 + center.z * 0.4) * g)
@@ -172,7 +172,7 @@ function GC.LightColorAt(pos)
     return lightColor(pos)
 end
 
--- Éclairage « boîte » d'un modèle : plus clair dessus, plus sombre dessous, comme les blocs.
+-- "Box" lighting of a model: lighter on top, darker underneath, like blocks.
 local function applyLight(c)
     render.SuppressEngineLighting(true)
     render.SetModelLighting(BOX_TOP, c.x, c.y, c.z)
@@ -191,8 +191,8 @@ local function applyBox(box)
     end
 end
 
--- Pour les autres scripts (personnage en troisième personne) : applique la lumière de Minecraft
--- au point donné ; renvoie true s'il faut ensuite appeler render.SuppressEngineLighting(false).
+-- For the other scripts (third-person character): applies Minecraft's light
+-- at the given point; returns true if render.SuppressEngineLighting(false) must be called afterwards.
 function GC.ApplyMinecraftLight(pos)
     local box = enabled() and lightBox(pos, GC.SCALE * 0.5)
     if not box then return false end
@@ -200,7 +200,7 @@ function GC.ApplyMinecraftLight(pos)
     return true
 end
 
--- Transition douce (environ un quart de seconde) quand la lumière change.
+-- Smooth transition (about a quarter of a second) when the light changes.
 local function smoothed(ent, target)
     local cur = ent.GarryCraftLightBox
     if not cur then
@@ -219,8 +219,8 @@ local function smoothed(ent, target)
     return cur
 end
 
--- Fissures de Minecraft (destroy_stage_0 à 9, copiées par le mod dans data/garrycraft) sur les
--- objets qu'on casse à la pioche, comme sur un bloc.
+-- Minecraft cracks (destroy_stage_0 to 9, copied by the mod into data/garrycraft) on the
+-- objects being broken with a pickaxe, as on a block.
 local crackMats = {}
 local function crackMaterial(stage)
     local m = crackMats[stage]
@@ -230,7 +230,7 @@ local function crackMaterial(stage)
             m = false
         else
             local mx = Matrix()
-            mx:Scale(Vector(4, 4, 1)) -- fissures plus fines sur la texture du modèle
+            mx:Scale(Vector(4, 4, 1)) -- finer cracks on the model texture
             m:SetMatrix("$basetexturetransform", mx)
         end
         crackMats[stage] = m
@@ -257,15 +257,15 @@ local function litDraw(self, flags)
     end
     if not self.GarryCraftLogged then
         self.GarryCraftLogged = true
-        log(string.format("Lumière de %s (%s) : %s", self:GetModel() or "?", self:GetClass(),
-            c and string.format("%.2f %.2f %.2f", c.x, c.y, c.z) or "aucune (hors zone ou désactivée)"))
+        log(string.format("Light of %s (%s): %s", self:GetModel() or "?", self:GetClass(),
+            c and string.format("%.2f %.2f %.2f", c.x, c.y, c.z) or "none (out of range or disabled)"))
     end
     if box then applyBox(smoothed(self, box)) end
     local old = self.GarryCraftOldOverride
     if old then
         old(self, flags)
     elseif self.Draw then
-        self:Draw(flags) -- entité scriptée : son propre dessin (lampes, propulseurs...)
+        self:Draw(flags) -- scripted entity: its own drawing (lamps, thrusters...)
     else
         self:DrawModel(flags)
     end
@@ -277,9 +277,9 @@ end
 local SKIP = { garrycraft_terrain = true, viewmodel = true, gmod_hands = true,
     physgun_beam = true, worldspawn = true, garrycraft_mob = true }
 
--- Branche l'éclairage sur un objet, et le rebranche si quelqu'un l'a remplacé entre-temps :
--- l'effet d'apparition de GMod prend le dessin de l'objet le temps de l'animation, puis le
--- remet à zéro en effaçant le nôtre.
+-- Hooks the lighting onto an object, and hooks it again if someone replaced it in the meantime:
+-- the GMod spawn effect takes over the object's drawing during the animation, then
+-- resets it, erasing ours.
 local baseTranslucent
 local function customTranslucent(ent)
     if ent.RenderGroup == RENDERGROUP_TRANSLUCENT or ent.RenderGroup == RENDERGROUP_BOTH then return true end
@@ -298,18 +298,18 @@ end
 local function adopt(ent)
     if ent.RenderOverride == litDraw or ent == LocalPlayer() then return end
     local class = ent:GetClass()
-    if SKIP[class] or string.sub(class, 1, 7) == "class C" then return end -- effets, particules...
+    if SKIP[class] or string.sub(class, 1, 7) == "class C" then return end -- effects, particles...
     local model = ent:GetModel()
     if not model or model == "" or string.sub(model, 1, 1) == "*" then return end
-    -- Entités qui se dessinent elles-mêmes en transparence (portails, champs de force, écrans...) :
-    -- notre dessin n'appelle que Draw, leur DrawTranslucent n'était plus jamais appelé (portails
-    -- invisibles). On les laisse tranquilles.
+    -- Entities that draw themselves as translucent (portals, force fields, screens...):
+    -- our drawing only calls Draw, their DrawTranslucent was never called anymore (invisible
+    -- portals). We leave them alone.
     if customTranslucent(ent) then return end
     ent.GarryCraftOldOverride = ent.RenderOverride
     ent.RenderOverride = litDraw
     if not ent.GarryCraftAdopted then
         ent.GarryCraftAdopted = true
-        log(string.format("Éclairage Minecraft branché sur %s (%s)", model, class))
+        log(string.format("Minecraft lighting hooked onto %s (%s)", model, class))
     end
 end
 
@@ -333,17 +333,17 @@ hook.Add("Think", "GarryCraft_Light", function()
             end
             if not scanLogged then
                 scanLogged = true
-                log("Recherche des objets à éclairer : " .. count .. " entités vues")
+                log("Searching for objects to light: " .. count .. " entities seen")
             end
         end)
         if not ok and not scanError then
             scanError = true
-            log("Erreur dans l'éclairage des objets : " .. tostring(err))
+            log("Error while lighting objects: " .. tostring(err))
         end
     end
 end)
 
--- L'arme en main et les mains : lumière du bloc où se trouve la caméra.
+-- The weapon in hand and the hands: light of the block the camera is in.
 local function viewLight()
     if not enabled() then return false end
     local box = lightBox(EyePos(), GC.SCALE * 0.4)
@@ -362,12 +362,12 @@ hook.Add("PostDrawPlayerHands", "GarryCraft_Light", function()
     if handsLit then render.SuppressEngineLighting(false) handsLit = false end
 end)
 
--- Reflets des objets brillants (machines, métal, verre) : ils reflètent le ciel de la map GMod,
--- toujours en plein jour et invisible ici, et ne suivent pas l'éclairage. On les coupe.
+-- Reflections of shiny objects (machines, metal, glass): they reflect the GMod map sky,
+-- always in broad daylight and invisible here, and do not follow the lighting. We turn them off.
 RunConsoleCommand("mat_specular", "0")
 timer.Simple(5, function()
     local cv = GetConVar("mat_specular")
     if cv and cv:GetInt() ~= 0 then
-        log("mat_specular n'a pas pu être mis à 0 : les objets brillants resteront clairs la nuit")
+        log("mat_specular could not be set to 0: shiny objects will stay bright at night")
     end
 end)

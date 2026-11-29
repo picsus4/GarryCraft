@@ -16,32 +16,32 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Étape 3 : envoie à Garry's Mod les blocs solides autour du joueur, pour que les objets GMod
- * tombent sur le vrai terrain Minecraft et soient cachés derrière ses murs.
+ * Step 3: sends Garry's Mod the solid blocks around the player, so that GMod objects
+ * fall onto the real Minecraft terrain and are hidden behind its walls.
  *
- * <p>Fichier garrysmod/data/garrycraft/terrain.txt, réécrit seulement quand la zone ou ses blocs
- * changent (au plus 4 fois par seconde) :
+ * <p>File garrysmod/data/garrycraft/terrain.txt, rewritten only when the zone or its blocks
+ * change (at most 4 times per second):
  *
  * <pre>
  * GT1 seq ox oy oz minX minY minZ sizeX sizeY sizeZ
- * 0110... (sizeX * sizeY * sizeZ caractères, '1' = bloc plein, '5' solide partiel ou transparent,
- *         '2' eau, '3' lave, '4' feu,
- *         '0' le reste ; x puis z puis y le plus lent)
+ * 0110... (sizeX * sizeY * sizeZ characters, '1' = full block, '5' partial or transparent solid,
+ *         '2' water, '3' lava, '4' fire,
+ *         '0' everything else; x then z then y slowest)
  * </pre>
  *
- * (ox, oy, oz) est l'origine de la session : le bloc où se trouvait la caméra au départ. GMod place
- * ce bloc en un point fixe de sa map ; tout le reste en découle.
+ * (ox, oy, oz) is the session origin: the block where the camera was at the start. GMod places
+ * that block at a fixed point of its map; everything else follows from it.
  */
 public final class TerrainLink {
   private static final Logger LOG = LoggerFactory.getLogger("garrycraft");
-  static final int RADIUS = 32; // blocs autour du joueur, à l'horizontale (au-delà : FarTerrainLink)
-  static final int BELOW = 24, ABOVE = 24; // blocs sous et au-dessus de la caméra
-  private static final int LAYERS_PER_FRAME = 6; // couches lues par image (pas d'à-coup)
+  static final int RADIUS = 32; // blocks around the player, horizontally (beyond: FarTerrainLink)
+  static final int BELOW = 24, ABOVE = 24; // blocks below and above the camera
+  private static final int LAYERS_PER_FRAME = 6; // layers read per frame (no stutter)
   static final int SX = RADIUS * 2 + 1, SY = BELOW + ABOVE + 1, SZ = RADIUS * 2 + 1;
 
   private static final int RECENTER = 4;
-  // En hauteur, la zone ne bouge qu'après 10 blocs : un recentrage vertical refait tout le
-  // terrain de GMod (et dérangeait les objets posés dessus, comme les véhicules).
+  // Vertically, the zone only moves after 10 blocks: a vertical re-centering rebuilds the whole
+  // GMod terrain (and disturbed the objects resting on it, such as vehicles).
   private static final int RECENTER_Y = 10;
   private static int centerX, centerY, centerZ;
   private static Path folder;
@@ -50,16 +50,16 @@ public final class TerrainLink {
   static int ox, oy, oz;
   private static long seq, nextScan;
   private static int lastMinX = Integer.MIN_VALUE, lastMinY, lastMinZ;
-  /** Zone détaillée actuellement envoyée à GMod (Integer.MIN_VALUE : aucune). */
+  /** Detailed zone currently sent to GMod (Integer.MIN_VALUE: none). */
   static volatile int nearMinX = Integer.MIN_VALUE, nearMinZ;
   private static final byte[] cells = new byte[SX * SY * SZ];
   private static final byte[] previous = new byte[SX * SY * SZ];
   private static boolean pendingWrite, errorLogged;
-  private static int scanLayer = -1; // couche en cours de lecture, -1 : pas de passage en cours
+  private static int scanLayer = -1; // layer being read, -1: no pass in progress
   private static int passMinX, passMinY, passMinZ;
-  // Formes des blocs partiels (barrières, dalles, escaliers, portes...) : « index x0 y0 z0 x1 y1 z1 »
-  // en seizièmes de bloc, plusieurs boîtes séparées par « ; ». GMod s'en sert pour cacher ses
-  // objets derrière la vraie forme du bloc, pas derrière un cube entier.
+  // Shapes of partial blocks (fences, slabs, stairs, doors...): "index x0 y0 z0 x1 y1 z1"
+  // in sixteenths of a block, several boxes separated by ";". GMod uses them to hide its
+  // objects behind the real shape of the block, not behind a whole cube.
   private static StringBuilder shapes = new StringBuilder(), previousShapes = new StringBuilder();
 
   private TerrainLink() {}
@@ -72,7 +72,7 @@ public final class TerrainLink {
     return hasOrigin;
   }
 
-  /** Sur le thread de rendu, à chaque image, avec la position de la caméra. */
+  /** On the render thread, every frame, with the camera position. */
   static void tick(double camX, double camY, double camZ) {
     if (folder == null) return;
     Minecraft mc = Minecraft.getInstance();
@@ -80,7 +80,7 @@ public final class TerrainLink {
     if (level == null) return;
     int cx = (int) Math.floor(camX), cy = (int) Math.floor(camY), cz = (int) Math.floor(camZ);
     if (level != lastLevel) {
-      // Nouveau monde (ou dimension) : nouvelle origine, et GMod repart de zéro.
+      // New world (or dimension): new origin, and GMod starts over.
       lastLevel = level;
       ox = cx; oy = cy; oz = cz;
       hasOrigin = true;
@@ -88,15 +88,15 @@ public final class TerrainLink {
       nearMinX = Integer.MIN_VALUE;
       scanLayer = -1;
       FarTerrainLink.reset();
-      LOG.info("[GarryCraft] Origine du terrain : bloc ({}, {}, {})", ox, oy, oz);
+      LOG.info("[GarryCraft] Terrain origin: block ({}, {}, {})", ox, oy, oz);
     }
     try {
       if (scanLayer < 0) {
         long now = System.nanoTime();
         if (now < nextScan) return;
         nextScan = now + 250_000_000L;
-        // La zone reste en place tant que la caméra ne s'éloigne pas de plus de 4 blocs de son
-        // centre : GMod ne reconstruit pas son terrain à chaque pas.
+        // The zone stays in place as long as the camera does not move more than 4 blocks away from its
+        // center: GMod does not rebuild its terrain at every step.
         if (lastMinX == Integer.MIN_VALUE
             || Math.abs(cx - centerX) > RECENTER || Math.abs(cy - centerY) > RECENTER_Y
             || Math.abs(cz - centerZ) > RECENTER) {
@@ -108,7 +108,7 @@ public final class TerrainLink {
         scanLayer = 0;
         shapes = new StringBuilder();
       }
-      // Quelques couches par image : la zone (65 x 49 x 65 blocs) est lue en quelques images.
+      // A few layers per frame: the zone (65 x 49 x 65 blocks) is read in a few frames.
       int until = Math.min(SY, scanLayer + LAYERS_PER_FRAME);
       scan(level, passMinX, passMinY, passMinZ, scanLayer, until);
       scanLayer = until;
@@ -131,7 +131,7 @@ public final class TerrainLink {
       scanLayer = -1;
       if (!errorLogged) {
         errorLogged = true;
-        LOG.error("[GarryCraft] Lecture du terrain impossible", t);
+        LOG.error("[GarryCraft] Could not read the terrain", t);
       }
     }
   }
@@ -144,12 +144,12 @@ public final class TerrainLink {
         for (int x = 0; x < SX; x++) {
           pos.set(minX + x, minY + y, minZ + z);
           var state = level.getBlockState(pos);
-          // Les barrières posées pour les objets GMod ne font pas partie du terrain.
+          // The barriers placed for GMod objects are not part of the terrain.
           boolean solid = !BarrierLink.isOurs(pos.asLong()) && !state.isAir()
               && !state.getCollisionShape(level, pos, CollisionContext.empty()).isEmpty();
-          // '1' : cube plein et opaque (collision ET masquage des objets GMod) ; '5' : solide mais
-          // partiel ou transparent (barrière, dalle, escalier, porte, vitre, feuilles...) :
-          // collision seulement, il ne cache rien derrière lui.
+          // '1': full, opaque cube (collision AND masking of GMod objects); '5': solid but
+          // partial or transparent (fence, slab, stairs, door, glass pane, leaves...):
+          // collision only, it hides nothing behind it.
           byte code;
           if (!solid) code = liquid(state);
           else if (state.canOcclude() && state.isCollisionShapeFullBlock(level, pos)) code = (byte) '1';
@@ -161,7 +161,7 @@ public final class TerrainLink {
     }
   }
 
-  /** Bloc partiel qui cache ce qui est derrière lui (pas une vitre, de la glace ou des barreaux). */
+  /** Partial block that hides what is behind it (not a glass pane, ice or bars). */
   private static boolean hides(net.minecraft.world.level.block.state.BlockState state) {
     String n = state.getBlock().getClass().getSimpleName();
     return !(n.contains("Glass") || n.contains("Ice") || n.contains("Pane") || n.contains("Bars")
@@ -183,8 +183,8 @@ public final class TerrainLink {
   }
 
   /**
-   * Case non solide : '2' eau, '3' lave, '4' feu, '0' air ou autre. Lu d'après les noms des
-   * classes (WaterFluid, LavaFluid, FireBlock...), qui ne changent pas d'une version à l'autre.
+   * Non-solid cell: '2' water, '3' lava, '4' fire, '0' air or other. Read from the
+   * class names (WaterFluid, LavaFluid, FireBlock...), which do not change between versions.
    */
   private static byte liquid(net.minecraft.world.level.block.state.BlockState state) {
     var fluid = state.getFluidState();
@@ -199,7 +199,7 @@ public final class TerrainLink {
     return (byte) '0';
   }
 
-  /** Écrit dans un fichier temporaire puis le renomme : GMod ne lit jamais un fichier à moitié écrit. */
+  /** Writes to a temporary file then renames it: GMod never reads a half-written file. */
   private static boolean write(int minX, int minY, int minZ) {
     String header = String.format(Locale.ROOT, "GT1 %d %d %d %d %d %d %d %d %d %d\n",
         ++seq, ox, oy, oz, minX, minY, minZ, SX, SY, SZ);
@@ -222,7 +222,7 @@ public final class TerrainLink {
       }
       return true;
     } catch (IOException e) {
-      return false; // GMod lit peut-être le fichier : on réessaie au prochain passage
+      return false; // GMod may be reading the file: retry on the next pass
     }
   }
 }

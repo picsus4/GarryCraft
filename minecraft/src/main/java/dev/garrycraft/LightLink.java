@@ -16,19 +16,19 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Étape 8 : envoie à Garry's Mod la lumière de Minecraft, pour que les objets GMod soient éclairés
- * comme les blocs autour d'eux : en plein jour, la nuit, sous terre ou près d'une torche.
+ * Step 8: sends Minecraft's light to Garry's Mod, so that GMod objects are lit
+ * like the blocks around them: in broad daylight, at night, underground or near a torch.
  *
- * <p>Fichier garrysmod/data/garrycraft/light.txt, réécrit 5 fois par seconde :
+ * <p>File garrysmod/data/garrycraft/light.txt, rewritten 5 times per second:
  *
  * <pre>
- * GL1 seq ox oy oz minX minY minZ sizeX sizeY sizeZ jour
- * SBSB... (2 caractères hexadécimaux par bloc : lumière du ciel puis lumière des blocs, 0 à f ;
- *          x puis z puis y le plus lent)
+ * GL1 seq ox oy oz minX minY minZ sizeX sizeY sizeZ day
+ * SBSB... (2 hexadecimal characters per block: sky light then block light, 0 to f;
+ *          x then z then y slowest)
  * </pre>
  *
- * jour va de 0 (nuit noire) à 1000 (plein jour) : la part de la lumière du ciel qui éclaire
- * vraiment à cette heure, pluie et orage compris.
+ * day goes from 0 (pitch-black night) to 1000 (broad daylight): the share of the sky light that
+ * actually lights at this time, rain and thunderstorms included.
  */
 public final class LightLink {
   private static final Logger LOG = LoggerFactory.getLogger("garrycraft");
@@ -49,7 +49,7 @@ public final class LightLink {
     folder = gmodFolder;
   }
 
-  /** Sur le thread de rendu, à chaque image, avec la position de la caméra. */
+  /** On the render thread, every frame, with the camera position. */
   static void tick(double camX, double camY, double camZ) {
     if (folder == null || !TerrainLink.hasOrigin()) return;
     Level level = Minecraft.getInstance().level;
@@ -79,7 +79,7 @@ public final class LightLink {
     } catch (Throwable t) {
       if (!errorLogged) {
         errorLogged = true;
-        LOG.error("[GarryCraft] Lecture de la lumière impossible", t);
+        LOG.error("[GarryCraft] Could not read the light", t);
       }
     }
   }
@@ -89,9 +89,9 @@ public final class LightLink {
   }
 
   /**
-   * Part de la lumière du ciel à cette heure. Minecraft la calcule lui-même (« skyDarken » : 0 en
-   * plein jour, 11 la nuit) ; on la lit par réflexion pour rester compatible si son nom change,
-   * sinon on la recalcule depuis l'heure du jour, comme le fait Minecraft.
+   * Share of the sky light at this time. Minecraft computes it itself ("skyDarken": 0 in
+   * broad daylight, 11 at night); we read it through reflection to stay compatible if its name changes,
+   * otherwise we recompute it from the time of day, as Minecraft does.
    */
   private static double daylight(Level level) {
     Object v = call(level, "getSkyDarken");
@@ -108,7 +108,7 @@ public final class LightLink {
       note("getDayTime");
       double f = (n.longValue() % 24000L) / 24000.0 - 0.25;
       if (f < 0) f += 1;
-      double angle = f + ((1 - (Math.cos(f * Math.PI) + 1) / 2) - f) / 3; // courbe du soleil
+      double angle = f + ((1 - (Math.cos(f * Math.PI) + 1) / 2) - f) / 3; // sun curve
       double sun = Math.cos(angle * 2 * Math.PI) * 2 + 0.5;
       double d = Math.max(0, Math.min(1, sun));
       if (level.isRaining()) d *= 0.8;
@@ -130,7 +130,7 @@ public final class LightLink {
         }
       }
     } catch (Throwable ignored) {
-      // méthode absente ou inaccessible : on essaie la suivante
+      // method missing or inaccessible: try the next one
     }
     return null;
   }
@@ -139,8 +139,8 @@ public final class LightLink {
     if (dayLogged && java.util.Objects.equals(method, dayMethod)) return;
     dayLogged = true;
     dayMethod = method;
-    if (method != null) LOG.info("[GarryCraft] Heure du jour lue avec {}", method);
-    else LOG.warn("[GarryCraft] Heure du jour introuvable : GMod restera en plein jour");
+    if (method != null) LOG.info("[GarryCraft] Time of day read with {}", method);
+    else LOG.warn("[GarryCraft] Time of day not found: GMod will stay in broad daylight");
   }
 
   private static void write(String header) {
@@ -160,7 +160,7 @@ public final class LightLink {
         Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
       }
     } catch (IOException e) {
-      // GMod lit peut-être le fichier : on réessaie au prochain passage
+      // GMod may be reading the file: retry on the next pass
     }
   }
 }

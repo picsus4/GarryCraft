@@ -72,7 +72,7 @@ Java 25, Prism Launcher and ReShade are downloaded automatically by the installe
 
 1. Download the project (**Code → Download ZIP** on GitHub) and extract it, for example to `Downloads\garrycraft`.
 2. Close Minecraft, Prism Launcher and Garry's Mod.
-3. Double-click **`Installer GarryCraft.cmd`**. The installer:
+3. Double-click **`Install GarryCraft.cmd`**. The installer:
    - finds Garry's Mod (Steam);
    - installs Java 25 and Prism Launcher into `%LOCALAPPDATA%\GarryCraft`;
    - builds the Minecraft mod (a few minutes the first time);
@@ -81,13 +81,13 @@ Java 25, Prism Launcher and ReShade are downloaded automatically by the installe
 4. In Prism Launcher, sign in with your Microsoft account the first time.
 5. In Garry's Mod, **Options → Video**: resolution **1920x1080** (the same as Minecraft), **Windowed** mode, antialiasing **None**.
 
-After every project update, just run `Installer GarryCraft.cmd` again.
+After every project update, just run `Install GarryCraft.cmd` again.
 
 ## Launching the game
 
-- **`Lancer GarryCraft.cmd`** launches the Minecraft instance, then Garry's Mod on `gm_flatgrass`, and creates a "GarryCraft" desktop shortcut.
-- **`Ouvrir Prism Launcher.cmd`** opens Prism Launcher and creates a desktop shortcut.
-- **`Lancer Minecraft.cmd`** launches only the Minecraft instance.
+- **`Launch GarryCraft.cmd`** launches the Minecraft instance, then Garry's Mod on `gm_flatgrass`, and creates a "GarryCraft" desktop shortcut.
+- **`Open Prism Launcher.cmd`** opens Prism Launcher and creates a desktop shortcut.
+- **`Launch Minecraft.cmd`** launches only the Minecraft instance.
 
 Then join a Minecraft world and click inside its window: the GMod window snaps onto it by itself.
 
@@ -109,10 +109,10 @@ Then join a Minecraft world and click inside its window: the GMod window snaps o
 
 ```
 garrycraft/
-├── Installer GarryCraft.cmd      automatic installer (runs scripts/installer.ps1)
-├── Lancer GarryCraft.cmd         launches Minecraft + Garry's Mod
-├── Lancer Minecraft.cmd          launches Minecraft only
-├── Ouvrir Prism Launcher.cmd     opens Prism Launcher
+├── Install GarryCraft.cmd        automatic installer (runs scripts/installer.ps1)
+├── Launch GarryCraft.cmd         launches Minecraft + Garry's Mod
+├── Launch Minecraft.cmd          launches Minecraft only
+├── Open Prism Launcher.cmd       opens Prism Launcher
 ├── Diagnostic GarryCraft.cmd     gathers logs into a file on the desktop
 ├── minecraft/                    Fabric mod (Java 25, Gradle, mixins)
 │   └── src/main/java/dev/garrycraft/
@@ -126,7 +126,7 @@ garrycraft/
 
 The prebuilt Windows binaries (`compositor/GarryCraft.addon64`, `gmodmodule/gm*_garrycraft_win64.dll`) are committed so that installing does not require a C++ compiler.
 
-The launcher scripts, in-game messages and code comments are in French.
+Everything in the project (scripts, in-game messages, code comments) is in English, except the development log.
 
 ## Building from source
 
@@ -151,7 +151,7 @@ Then copy the output files over the prebuilt binaries.
 ## Troubleshooting
 
 - **Black screen in Minecraft**: the GMod window does not cover Minecraft. Check that both are 1920x1080 and click inside Minecraft.
-- **GMod objects are not hidden behind blocks**: the compositor is not running. Re-run the installer with GMod closed, then check `GarrysMod\bin\win64\ReShade.log` (lines starting with `GarryCraft :`).
+- **GMod objects are not hidden behind blocks**: the compositor is not running. Re-run the installer with GMod closed, then check `GarrysMod\bin\win64\ReShade.log` (lines starting with `GarryCraft:`).
 - **Reporting a problem**: run `Diagnostic GarryCraft.cmd`, which collects the useful logs into a file on your desktop.
 
 Useful logs:

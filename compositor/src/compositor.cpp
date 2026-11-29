@@ -1,21 +1,21 @@
-// GarryCraft - compositeur pour Garry's Mod (add-on ReShade, Direct3D 9).
+// GarryCraft - compositor for Garry's Mod (ReShade add-on, Direct3D 9).
 //
-// Le mod Minecraft copie chaque image qu'il dessine dans la mémoire partagée
-// « Local\GarryCraftFrame3 » : le monde seul, sa profondeur, puis le HUD et la main.
+// The Minecraft mod copies every frame it draws into the shared memory
+// "Local\GarryCraftFrame3": the world alone, its depth, then the HUD and the hand.
 //
-// Profondeur : au moment où GMod efface le fond, on remplit aussi sa profondeur avec celle de
-// Minecraft (convertie dans la projection de GMod, par un petit pixel shader). Les objets de GMod
-// sont alors cachés exactement par tout ce que Minecraft dessine (barrières, feuilles, mobs...),
-// pixel par pixel, au lieu d'une approximation par blocs.
+// Depth: when GMod clears its background, we also fill its depth buffer with Minecraft's
+// (converted to GMod's projection by a small pixel shader). GMod objects are then
+// hidden exactly by everything Minecraft draws (fences, leaves, mobs...),
+// pixel by pixel, instead of a block-based approximation.
 //
-// Dans GMod, l'addon Lua efface le fond (et la map, juste après qu'elle est dessinée) avec une
-// couleur clé presque noire (1, 0, 1). Ce module intercepte ces effacements et dessine à la place
-// l'image du monde Minecraft. GMod dessine ensuite ses objets, ses armes et ses effets (fumée,
-// lueurs...) directement par-dessus : la carte graphique mélange les couleurs, la transparence est
-// exacte. Juste avant l'affichage, le HUD de Minecraft est posé par-dessus tout le reste.
+// In GMod, the Lua addon clears the background (and the map, right after it is drawn) with a
+// near-black key color (1, 0, 1). This module intercepts those clears and draws the
+// Minecraft world image instead. GMod then draws its objects, weapons and effects (smoke,
+// glows...) directly on top: the GPU blends the colors, transparency is
+// exact. Right before presenting, the Minecraft HUD is drawn on top of everything else.
 //
-// Compilé sans bibliothèque C : uniquement Windows (kernel32) et les interfaces de Direct3D 9 et
-// de ReShade, appelées par leurs tables de méthodes.
+// Built without a C library: only Windows (kernel32) and the Direct3D 9 and
+// ReShade interfaces, called through their method tables.
 
 #include <Windows.h>
 #include <d3d9.h>
@@ -23,42 +23,42 @@
 
 extern "C" __declspec(dllexport) const char *NAME = "GarryCraft";
 extern "C" __declspec(dllexport) const char *DESCRIPTION =
-    "Affiche le monde Minecraft derrière Garry's Mod (crossover GarryCraft).";
+    "Shows the Minecraft world behind Garry's Mod (GarryCraft crossover).";
 
 namespace {
 
-// ---- Mémoire partagée (même format que FrameLink.java côté Minecraft) ----------------------
-// Deux emplacements d'image, chacun marqué du numéro de la pose de caméra avec laquelle Minecraft
-// l'a dessinée. GMod écrit dans render_seq.txt le numéro de la pose qu'il utilise ; on affiche
-// l'emplacement qui porte ce numéro : le monde Minecraft et les objets de GMod sont alignés.
+// ---- Shared memory (same layout as FrameLink.java on the Minecraft side) -------------------
+// Two frame slots, each tagged with the number of the camera pose Minecraft drew it
+// with. GMod writes the number of the pose it uses into render_seq.txt; we show
+// the slot carrying that number: the Minecraft world and the GMod objects line up.
 constexpr DWORD MAGIC = 0x52464347; // "GCFR"
 constexpr DWORD VERSION = 3;
 constexpr SIZE_T HEADER = 4096;
 constexpr UINT MAX_W = 1920, MAX_H = 1080;
 constexpr SIZE_T PLANE_MAX = SIZE_T(MAX_W) * MAX_H * 4;
-constexpr SIZE_T PLANE_COUNT = 3; // monde, HUD, profondeur
+constexpr SIZE_T PLANE_COUNT = 3; // world, HUD, depth
 constexpr SIZE_T MAP_SIZE = HEADER + 2 * PLANE_COUNT * PLANE_MAX;
-constexpr LONG FLAG_OVERLAY = 1;     // le plan HUD est présent
-constexpr LONG FLAG_HIDE_OVERLAY = 2; // menu Q ouvert : ne pas poser le HUD Minecraft dessus
-constexpr LONG FLAG_DEPTH = 4;        // le plan profondeur est présent
+constexpr LONG FLAG_OVERLAY = 1;     // the HUD plane is present
+constexpr LONG FLAG_HIDE_OVERLAY = 2; // Q menu open: do not draw the Minecraft HUD over it
+constexpr LONG FLAG_DEPTH = 4;        // the depth plane is present
 
 struct Slot {
-  volatile LONG64 seq;      // +0 : impair pendant l'écriture (verrou de séquence)
-  volatile LONG64 poseSeq;  // +8 : pose de caméra de cette image
+  volatile LONG64 seq;      // +0 : odd while being written (sequence lock)
+  volatile LONG64 poseSeq;  // +8 : camera pose of this frame
   volatile LONG64 frame;    // +16
   volatile LONG width;      // +24
   volatile LONG height;     // +28
   volatile LONG flags;      // +32
-  volatile float zNear;     // +36 : projection de Minecraft (blocs)
+  volatile float zNear;     // +36 : Minecraft projection (blocks)
   volatile float zFar;      // +40
-  volatile LONG pad[5];     // jusqu'à 64 octets
+  volatile LONG pad[5];     // up to 64 bytes
 };
 
 struct Header {
   volatile DWORD magic;     // 0
   volatile DWORD version;   // 4
   volatile LONG64 unused[4];// 8..39
-  volatile LONG64 beat;     // 40 : incrémenté par ce module à chaque image (« je suis là »)
+  volatile LONG64 beat;     // 40 : incremented by this module every frame ("I am here")
   volatile LONG64 unused2[2];// 48..63
   Slot slots[2];            // 64, 128
 };
@@ -74,7 +74,7 @@ bool openShared() {
   if (g_view) return true;
   DWORD now = GetTickCount();
   if (int(now - g_nextOpenTry) < 0) return false;
-  g_nextOpenTry = now + 1000; // Minecraft pas encore lancé : on réessaie chaque seconde
+  g_nextOpenTry = now + 1000; // Minecraft not running yet: retry every second
   g_map = OpenFileMappingW(FILE_MAP_ALL_ACCESS, FALSE, L"Local\\GarryCraftFrame3");
   if (!g_map) return false;
   g_view = static_cast<BYTE *>(MapViewOfFile(g_map, FILE_MAP_ALL_ACCESS, 0, 0, MAP_SIZE));
@@ -93,7 +93,7 @@ void closeShared() {
   g_map = nullptr;
 }
 
-// ---- Numéro de pose utilisé par GMod (garrysmod/data/garrycraft/render_seq.txt) -------------
+// ---- Pose number used by GMod (garrysmod/data/garrycraft/render_seq.txt) ------------------
 WCHAR g_seqPath[2][MAX_PATH + 64];
 int g_seqPaths = 0;
 
@@ -108,9 +108,9 @@ void initSeqPaths() {
   WCHAR exe[MAX_PATH];
   DWORD n = GetModuleFileNameW(nullptr, exe, MAX_PATH);
   if (n == 0 || n >= MAX_PATH) { g_seqPaths = -1; return; }
-  while (n > 0 && exe[n - 1] != L'\\') n--; // dossier de l'exécutable, avec la barre finale
+  while (n > 0 && exe[n - 1] != L'\\') n--; // folder of the executable, with the trailing slash
   exe[n] = 0;
-  // gmod_win64.exe à la racine du jeu, ou ancien emplacement dans bin\win64.
+  // gmod_win64.exe at the game root, or the old location in bin\win64.
   g_seqPath[0][0] = 0;
   appendW(g_seqPath[0], exe);
   appendW(g_seqPath[0], L"garrysmod\\data\\garrycraft\\render_seq.txt");
@@ -120,10 +120,10 @@ void initSeqPaths() {
   g_seqPaths = 2;
 }
 
-// render_seq dans la mémoire du module GMod (« Local\\GarryCraftLink1 », emplacement 2), écrit à
-// chaque image sans passer par le disque. -1 si le module n'est pas là.
+// render_seq in the GMod module memory ("Local\\GarryCraftLink1", slot 2), written
+// every frame without touching the disk. -1 if the module is not there.
 HANDLE g_linkMap = nullptr;
-bool g_flashOn = false; // lampe torche de GMod allumée (écrit par GMod avec render_seq)
+bool g_flashOn = false; // GMod flashlight on (written by GMod along with render_seq)
 BYTE *g_link = nullptr;
 DWORD g_nextLinkTry = 0;
 
@@ -156,7 +156,7 @@ LONG64 readRenderSeqLink() {
       v = v * 10 + (c - '0');
       any = true;
     }
-    // Après le numéro : « F » si la lampe torche de GMod est allumée.
+    // After the number: "F" if the GMod flashlight is on.
     bool flash = false;
     for (DWORD k = 0; k < len && k < 32; k++)
       if (*reinterpret_cast<const volatile BYTE *>(slot + 64 + k) == 'F') flash = true;
@@ -167,7 +167,7 @@ LONG64 readRenderSeqLink() {
   return -1;
 }
 
-// Renvoie -1 si inconnu.
+// Returns -1 if unknown.
 LONG64 readRenderSeq() {
   LONG64 fromLink = readRenderSeqLink();
   if (fromLink >= 0) return fromLink;
@@ -192,7 +192,7 @@ LONG64 readRenderSeq() {
   return -1;
 }
 
-// Journal de ReShade (bin\\win64\\ReShade.log), une seule fois par message.
+// ReShade log (bin\\win64\\ReShade.log), once per message.
 void note(const char *msg) { reshade::log::message(reshade::log::level::info, msg); }
 bool g_notedShader = false, g_notedUpload = false, g_notedDraw = false, g_notedDsv = false, g_notedNoDepth = false;
 
@@ -200,9 +200,9 @@ bool g_notedShader = false, g_notedUpload = false, g_notedDraw = false, g_notedD
 IDirect3DDevice9 *g_device = nullptr;
 IDirect3DTexture9 *g_world = nullptr;
 IDirect3DTexture9 *g_overlay = nullptr;
-IDirect3DTexture9 *g_depth = nullptr; // profondeur de Minecraft (R32F)
+IDirect3DTexture9 *g_depth = nullptr; // Minecraft depth (R32F)
 IDirect3DPixelShader9 *g_depthShader = nullptr;
-IDirect3DPixelShader9 *g_flashShader = nullptr; // lampe torche
+IDirect3DPixelShader9 *g_flashShader = nullptr; // flashlight
 bool g_flashShaderFailed = false;
 bool g_depthShaderFailed = false;
 bool g_haveDepth = false, g_pendingDepth = false;
@@ -241,7 +241,7 @@ bool ensureTextures(IDirect3DDevice9 *device, UINT w, UINT h) {
     releaseTextures();
     return false;
   }
-  // Profondeur : facultative (si la carte ne sait pas, on garde l'ancien masquage de GMod).
+  // Depth: optional (if the GPU cannot do it, GMod keeps the old block masking).
   if (FAILED(device->CreateTexture(w, h, 1, D3DUSAGE_DYNAMIC, D3DFMT_R32F, D3DPOOL_DEFAULT, &g_depth, nullptr)))
     g_depth = nullptr;
   g_texW = w;
@@ -249,7 +249,7 @@ bool ensureTextures(IDirect3DDevice9 *device, UINT w, UINT h) {
   return true;
 }
 
-// Minecraft : RGBA, lignes de bas en haut (OpenGL). Direct3D : BGRA, lignes de haut en bas.
+// Minecraft: RGBA, rows bottom to top (OpenGL). Direct3D: BGRA, rows top to bottom.
 bool copyPlane(const BYTE *src, IDirect3DTexture9 *texture, UINT w, UINT h) {
   D3DLOCKED_RECT locked;
   if (FAILED(texture->LockRect(0, &locked, nullptr, D3DLOCK_DISCARD))) return false;
@@ -265,7 +265,7 @@ bool copyPlane(const BYTE *src, IDirect3DTexture9 *texture, UINT w, UINT h) {
   return true;
 }
 
-// Profondeur Minecraft : float 32 bits, lignes de bas en haut.
+// Minecraft depth: 32-bit float, rows bottom to top.
 bool copyDepth(const BYTE *src, IDirect3DTexture9 *texture, UINT w, UINT h) {
   D3DLOCKED_RECT locked;
   if (FAILED(texture->LockRect(0, &locked, nullptr, D3DLOCK_DISCARD))) return false;
@@ -278,8 +278,8 @@ bool copyDepth(const BYTE *src, IDirect3DTexture9 *texture, UINT w, UINT h) {
   return true;
 }
 
-// Envoie dans les textures l'image de Minecraft dessinée avec la même pose que celle de GMod
-// (sinon la plus récente). Une fois par image de GMod.
+// Uploads into the textures the Minecraft frame drawn with the same pose as GMod's
+// (otherwise the most recent one). Once per GMod frame.
 void uploadLatest(IDirect3DDevice9 *device) {
   if (g_triedThisFrame) return;
   g_triedThisFrame = true;
@@ -293,7 +293,7 @@ void uploadLatest(IDirect3DDevice9 *device) {
     if ((s.seq & 1) || s.seq == 0) continue;
     if (want >= 0 && s.poseSeq == want) { pick = i; break; }
   }
-  if (pick < 0) { // pas d'image pour cette pose : la plus récente
+  if (pick < 0) { // no frame for this pose: take the most recent one
     LONG64 best = -1;
     for (int i = 0; i < 2; i++) {
       const Slot &s = h->slots[i];
@@ -304,7 +304,7 @@ void uploadLatest(IDirect3DDevice9 *device) {
   if (pick < 0) return;
   Slot &slot = h->slots[pick];
   LONG64 seq = slot.seq;
-  if (slot.frame == g_uploadedFrame) return; // déjà dans les textures
+  if (slot.frame == g_uploadedFrame) return; // already in the textures
   MemoryBarrier();
   LONG w = slot.width, height = slot.height, flags = slot.flags;
   LONG64 frame = slot.frame;
@@ -316,20 +316,20 @@ void uploadLatest(IDirect3DDevice9 *device) {
   bool depth = (flags & FLAG_DEPTH) && ok && g_depth && copyDepth(planes + 2 * PLANE_MAX, g_depth, UINT(w), UINT(height));
   float zNear = slot.zNear, zFar = slot.zFar;
   MemoryBarrier();
-  if (slot.seq != seq) return; // Minecraft a réécrit pendant la copie : on réessaiera
+  if (slot.seq != seq) return; // Minecraft rewrote it during the copy: we will retry
   g_uploadedFrame = frame;
   g_haveWorld = ok;
   g_haveOverlay = overlay;
   g_haveDepth = depth && zNear > 0.0f && zFar > zNear;
   if (g_haveDepth && !g_notedUpload) {
     g_notedUpload = true;
-    note("GarryCraft : profondeur de Minecraft recue");
+    note("GarryCraft: Minecraft depth received");
   }
   if (!g_haveDepth && !g_notedNoDepth) {
     g_notedNoDepth = true;
-    note((flags & FLAG_DEPTH) == 0 ? "GarryCraft : image sans profondeur (cote Minecraft)"
-         : !g_depth ? "GarryCraft : texture de profondeur R32F impossible"
-                    : "GarryCraft : profondeur recue mais invalide (plans proche/lointain)");
+    note((flags & FLAG_DEPTH) == 0 ? "GarryCraft: frame without depth (Minecraft side)"
+         : !g_depth ? "GarryCraft: R32F depth texture not supported"
+                    : "GarryCraft: depth received but invalid (near/far planes)");
   }
   if (g_haveDepth) {
     g_mcNear = zNear;
@@ -342,15 +342,15 @@ struct Vertex {
   float x, y, z, rhw, u, v;
 };
 
-// Dessine une texture sur toute la surface cible, avec ou sans transparence (prémultipliée).
-// Tout l'état de Direct3D est sauvegardé puis restauré : GMod ne voit aucune différence.
+// Draws a texture over the whole target surface, with or without (premultiplied) transparency.
+// All Direct3D state is saved then restored: GMod sees no difference.
 void drawFullscreen(IDirect3DDevice9 *device, IDirect3DTexture9 *texture, IDirect3DSurface9 *target,
     bool blend) {
   IDirect3DStateBlock9 *saved = nullptr;
   if (FAILED(device->CreateStateBlock(D3DSBT_ALL, &saved))) return;
   IDirect3DSurface9 *previousTarget = nullptr;
   device->GetRenderTarget(0, &previousTarget);
-  device->SetRenderTarget(0, target); // remet aussi la zone d'affichage à toute la cible
+  device->SetRenderTarget(0, target); // also resets the viewport to the whole target
 
   D3DSURFACE_DESC desc;
   target->GetDesc(&desc);
@@ -403,24 +403,24 @@ void drawFullscreen(IDirect3DDevice9 *device, IDirect3DTexture9 *texture, IDirec
   saved->Release();
 }
 
-// ---- Profondeur de Minecraft dans le tampon de profondeur de GMod ---------------------------
-// Projection de GMod : la même que dans garrycraft_camera.lua (sceneView).
+// ---- Minecraft depth into GMod's depth buffer ----------------------------------------------
+// GMod projection: the same as in garrycraft_camera.lua (sceneView).
 constexpr float GMOD_ZNEAR = 2.0f, GMOD_ZFAR = 30000.0f;
-constexpr float SCALE = 40.0f; // unités Source par bloc
+constexpr float SCALE = 40.0f; // Source units per block
 
-// Pixel shader ps_2_0, assemblé à la main (pas de compilateur HLSL ici) :
-//   texld r0, t0, s0                   ; d = profondeur Minecraft (0..1, inversée : 1 = proche)
+// ps_2_0 pixel shader, assembled by hand (no HLSL compiler here):
+//   texld r0, t0, s0                   ; d = Minecraft depth (0..1, reversed: 1 = near)
 //   mad r1.x, r0.x, c0.x, c0.y         ; n + d (f - n)
 //   rcp r1.x, r1.x
-//   mul r1.x, r1.x, c0.z               ; distance (unités GMod) = f n 40 / (n + d (f - n))
+//   mul r1.x, r1.x, c0.z               ; distance (GMod units) = f n 40 / (n + d (f - n))
 //   rcp r1.x, r1.x
-//   mad_sat r1.x, r1.x, c0.w, c1.x     ; profondeur GMod = F/(F-N) - F N / ((F-N) z)
-//   add r2.x, r0.x, c1.y               ; ciel (d = 0) : tout au fond
+//   mad_sat r1.x, r1.x, c0.w, c1.x     ; GMod depth = F/(F-N) - F N / ((F-N) z)
+//   add r2.x, r0.x, c1.y               ; sky (d = 0): all the way back
 //   cmp r1.x, r2.x, r1.x, c1.z
 //   mov oDepth, r1.x
 //   mov oC0, c1.z
-// (Avec une profondeur fenêtre 0..1, la formule est la même que la projection de Minecraft
-// soit en [-1, 1] ou en [0, 1].)
+// (With a 0..1 window depth, the formula is the same whether the Minecraft projection
+// is in [-1, 1] or in [0, 1].)
 DWORD g_depthPs[] = {
     0xFFFF0200,
     0x0200001F, 0x80000000, 0xB0030000,             // dcl t0.xy
@@ -437,11 +437,11 @@ DWORD g_depthPs[] = {
     0x02000001, 0x800F0800, 0xA0AA0001,             // mov oC0, c1.z
     0x0000FFFF,
 };
-constexpr int DEPTH_DEST_TOKEN = 41; // index du jeton « oDepth » (masque .x, ou .xyzw en second essai)
+constexpr int DEPTH_DEST_TOKEN = 41; // index of the "oDepth" token (.x mask, or .xyzw on the second try)
 
 
-// Le même shader en HLSL, compilé à l'exécution par d3dcompiler_47.dll (présent dans Windows) :
-// bytecode garanti valide pour le pilote. Le shader assemblé à la main ne sert qu'en secours.
+// The same shader in HLSL, compiled at runtime by d3dcompiler_47.dll (shipped with Windows):
+// bytecode guaranteed valid for the driver. The hand-assembled shader is only a fallback.
 const char g_depthHlsl[] =
     "sampler2D depthTex : register(s0);\n"
     "float4 k0 : register(c0);\n"
@@ -470,7 +470,7 @@ typedef HRESULT(WINAPI *D3DCompileFn)(const void *, SIZE_T, const char *, const 
 IDirect3DPixelShader9 *compileShader(IDirect3DDevice9 *device, const char *src, SIZE_T srcLen, const char *what) {
   HMODULE dll = LoadLibraryW(L"d3dcompiler_47.dll");
   if (!dll) {
-    note("GarryCraft : d3dcompiler_47.dll introuvable");
+    note("GarryCraft: d3dcompiler_47.dll not found");
     return nullptr;
   }
   auto compile = reinterpret_cast<D3DCompileFn>(GetProcAddress(dll, "D3DCompile"));
@@ -489,10 +489,10 @@ IDirect3DPixelShader9 *compileShader(IDirect3DDevice9 *device, const char *src, 
       HRESULT created = device->CreatePixelShader(static_cast<const DWORD *>(code->GetBufferPointer()), &shader);
       code->Release();
       if (SUCCEEDED(created)) {
-        if (what[11] == 'f') { note("GarryCraft : shader de la lampe torche compile"); return shader; }
-        note(target[3] == '2' && target[5] == '0' ? "GarryCraft : shader de profondeur compile (ps_2_0)"
-             : target[5] == 'a' ? "GarryCraft : shader de profondeur compile (ps_2_a)"
-                                : "GarryCraft : shader de profondeur compile (ps_3_0)");
+        if (what[11] == 'f') { note("GarryCraft: flashlight shader compiled"); return shader; }
+        note(target[3] == '2' && target[5] == '0' ? "GarryCraft: depth shader compiled (ps_2_0)"
+             : target[5] == 'a' ? "GarryCraft: depth shader compiled (ps_2_a)"
+                                : "GarryCraft: depth shader compiled (ps_3_0)");
         return shader;
       }
       shader = nullptr;
@@ -500,8 +500,8 @@ IDirect3DPixelShader9 *compileShader(IDirect3DDevice9 *device, const char *src, 
       code->Release();
     }
   }
-  note(what[11] == 'f' ? "GarryCraft : compilation du shader de la lampe torche impossible"
-                       : "GarryCraft : compilation HLSL du shader de profondeur impossible");
+  note(what[11] == 'f' ? "GarryCraft: could not compile the flashlight shader"
+                       : "GarryCraft: could not compile the HLSL depth shader");
   return nullptr;
 }
 
@@ -515,23 +515,23 @@ bool ensureDepthShader(IDirect3DDevice9 *device) {
   g_depthShader = compileDepthShader(device);
   if (g_depthShader) return true;
   if (FAILED(device->CreatePixelShader(g_depthPs, &g_depthShader))) {
-    g_depthPs[DEPTH_DEST_TOKEN] = 0x900F0800; // certains pilotes veulent le masque complet
+    g_depthPs[DEPTH_DEST_TOKEN] = 0x900F0800; // some drivers want the full mask
     if (FAILED(device->CreatePixelShader(g_depthPs, &g_depthShader))) {
       g_depthShader = nullptr;
       g_depthShaderFailed = true;
-      note("GarryCraft : pixel shader de profondeur REFUSE par la carte graphique (masquage par blocs)");
+      note("GarryCraft: depth pixel shader REFUSED by the GPU (block masking)");
       return false;
     }
   }
   if (!g_notedShader) {
     g_notedShader = true;
-    note(g_depthPs[DEPTH_DEST_TOKEN] == 0x90010800 ? "GarryCraft : pixel shader de profondeur cree (oDepth .x)"
-                                                   : "GarryCraft : pixel shader de profondeur cree (oDepth .xyzw)");
+    note(g_depthPs[DEPTH_DEST_TOKEN] == 0x90010800 ? "GarryCraft: depth pixel shader created (oDepth .x)"
+                                                   : "GarryCraft: depth pixel shader created (oDepth .xyzw)");
   }
   return true;
 }
 
-// Remplit le tampon de profondeur actuel avec celle de Minecraft (couleur intacte).
+// Fills the current depth buffer with Minecraft's depth (color untouched).
 bool drawDepth(IDirect3DDevice9 *device) {
   if (!g_haveDepth || !g_depth || !ensureDepthShader(device)) return false;
   IDirect3DSurface9 *target = nullptr;
@@ -567,8 +567,8 @@ bool drawDepth(IDirect3DDevice9 *device) {
   device->SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
   device->SetSamplerState(0, D3DSAMP_SRGBTEXTURE, FALSE);
   float n = g_mcNear, f = g_mcFar, N = GMOD_ZNEAR, F = GMOD_ZFAR;
-  // Minecraft 26.3 utilise une profondeur inversée (Projection.getMatrix échange proche et
-  // lointain) : d = 1 tout près, d = 0 au loin (ciel). Distance = n f / (n + d (f - n)).
+  // Minecraft 26.3 uses reversed depth (Projection.getMatrix swaps near and
+  // far): d = 1 right up close, d = 0 far away (sky). Distance = n f / (n + d (f - n)).
   float c[8] = {f - n, n, f * n * SCALE, -F * N / (F - N), F / (F - N), -0.00001f, 1.0f, 0.0f};
   device->SetPixelShaderConstantF(0, c, 2);
 
@@ -584,26 +584,26 @@ bool drawDepth(IDirect3DDevice9 *device) {
   saved->Release();
   if (!g_notedDraw) {
     g_notedDraw = true;
-    note(SUCCEEDED(hr) ? "GarryCraft : profondeur de Minecraft ecrite dans GMod" : "GarryCraft : ECHEC du dessin de la profondeur");
+    note(SUCCEEDED(hr) ? "GarryCraft: Minecraft depth written into GMod" : "GarryCraft: FAILED to draw the depth");
   }
   if (SUCCEEDED(hr) && g_link) {
-    // Pour GMod (module garrycraft) : la profondeur de Minecraft est en place, plus besoin du
-    // masquage approximatif par blocs.
+    // For GMod (garrycraft module): Minecraft's depth is in place, the approximate
+    // block masking is no longer needed.
     *reinterpret_cast<volatile ULONGLONG *>(g_link + 24) = GetTickCount64();
   }
   return SUCCEEDED(hr);
 }
 
-// ---- Lampe torche de GMod sur l'image de Minecraft --------------------------------------------
-// Même aspect que la lampe de GMod (r_flashlightfov 45, portée ~750 unités = ~19 blocs) : un
-// faisceau rond au centre de la vue, plus fort au cœur, qui s'atténue avec la distance réelle de
-// chaque pixel (profondeur de Minecraft). Ajouté par-dessus l'image du monde ; ni le ciel, ni
-// l'arme, ni le HUD ne sont touchés.
+// ---- GMod flashlight on the Minecraft image ---------------------------------------------------
+// Same look as the GMod flashlight (r_flashlightfov 45, range ~750 units = ~19 blocks): a
+// round beam in the middle of the view, stronger in the core, fading with the real distance of
+// each pixel (Minecraft depth). Added on top of the world image; neither the sky, nor
+// the weapon, nor the HUD are affected.
 const char g_flashHlsl[] =
     "sampler2D depthTex : register(s0);\n"
     "sampler2D worldTex : register(s1);\n"
-    "float4 k0 : register(c0);\n" // f - n, n, f n (blocs), 0
-    "float4 k1 : register(c1);\n" // largeur/hauteur, 1/rayon, portée (blocs), intensité
+    "float4 k0 : register(c0);\n" // f - n, n, f n (blocks), 0
+    "float4 k1 : register(c1);\n" // width/height, 1/radius, range (blocks), intensity
     "float4 main(float2 uv : TEXCOORD0) : COLOR0 {\n"
     "  float d = tex2D(depthTex, uv).r;\n"
     "  float z = k0.z / (d * k0.x + k0.y);\n"
@@ -665,7 +665,7 @@ void drawFlashlight(IDirect3DDevice9 *device) {
   device->SetTexture(1, g_world);
   float n = g_mcNear, f = g_mcFar;
   float aspect = desc.Height ? float(desc.Width) / float(desc.Height) : 1.0f;
-  // Rayon du faisceau : demi-angle 22,5° de GMod vu avec le champ de vision de Minecraft (70°).
+  // Beam radius: GMod's 22.5° half-angle seen through Minecraft's field of view (70°).
   float c[8] = {f - n, n, f * n, 0.0f, aspect, 1.0f / 0.30f, 19.0f, 1.0f};
   device->SetPixelShaderConstantF(0, c, 2);
   float w = float(desc.Width), h = float(desc.Height);
@@ -691,29 +691,29 @@ bool isKeyColor(const float color[4]) {
   return within(color[0], key) && within(color[1], 0.0f) && within(color[2], key);
 }
 
-// ---- Événements ReShade -----------------------------------------------------------------------
+// ---- ReShade events ---------------------------------------------------------------------------
 
-// GMod efface avec la couleur clé : on dessine l'image du monde Minecraft à la place.
+// GMod clears with the key color: we draw the Minecraft world image instead.
 bool onClearRenderTarget(reshade::api::command_list *cmd_list, reshade::api::resource_view rtv,
     const float color[4], uint32_t, const reshade::api::rect *) {
   if (!isKeyColor(color)) return false;
   IDirect3DDevice9 *device = nativeDevice(cmd_list->get_device());
   if (!device || rtv.handle == 0) return false;
   uploadLatest(device);
-  if (!g_haveWorld) return false; // pas d'image : effacement normal (fond transparent)
+  if (!g_haveWorld) return false; // no frame: normal clear (transparent background)
   drawFullscreen(device, g_world, reinterpret_cast<IDirect3DSurface9 *>(static_cast<uintptr_t>(rtv.handle)), false);
-  g_pendingDepth = g_haveDepth; // l'effacement de la profondeur qui suit : celle de Minecraft
-  return true; // la couleur n'est pas effacée ; la profondeur, si demandée, l'est juste après
+  g_pendingDepth = g_haveDepth; // the depth clear that follows gets Minecraft's depth
+  return true; // the color is not cleared; the depth, if requested, is cleared right after
 }
 
-// Juste après la couleur clé, GMod efface sa profondeur : on y met celle de Minecraft.
+// Right after the key color, GMod clears its depth: we put Minecraft's there.
 bool onClearDepthStencil(reshade::api::command_list *cmd_list, reshade::api::resource_view,
     const float *depth, const uint8_t *stencil, uint32_t, const reshade::api::rect *) {
   if (!g_pendingDepth || !depth) return false;
   g_pendingDepth = false;
   if (!g_notedDsv) {
     g_notedDsv = true;
-    note("GarryCraft : effacement de profondeur intercepte");
+    note("GarryCraft: depth clear intercepted");
   }
   IDirect3DDevice9 *device = nativeDevice(cmd_list->get_device());
   if (!device || device != g_device) return false;
@@ -726,7 +726,7 @@ bool onClearDepthStencil(reshade::api::command_list *cmd_list, reshade::api::res
   return true;
 }
 
-// Juste avant l'affichage : le HUD et la main de Minecraft par-dessus tout, puis signal de vie.
+// Right before presenting: Minecraft's HUD and hand on top of everything, then a heartbeat.
 void onPresent(reshade::api::command_queue *, reshade::api::swapchain *swapchain,
     const reshade::api::rect *, const reshade::api::rect *, uint32_t, const reshade::api::rect *) {
   IDirect3DDevice9 *device = swapchain ? nativeDevice(swapchain->get_device()) : nullptr;
@@ -744,7 +744,7 @@ void onPresent(reshade::api::command_queue *, reshade::api::swapchain *swapchain
   g_pendingDepth = false;
 }
 
-// Changement de résolution ou fermeture : les textures doivent être libérées avant.
+// Resolution change or shutdown: the textures must be released first.
 void onDestroySwapchain(reshade::api::swapchain *, bool) { releaseTextures(); }
 void onDestroyDevice(reshade::api::device *) {
   releaseTextures();

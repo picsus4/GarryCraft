@@ -5,13 +5,13 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * L'outil tenu en main, résumé en un code pour GMod : type + 8 × matériau.
+ * The tool held in hand, summed up in a code for GMod: type + 8 x material.
  *
- * <p>Type : 0 main, 1 pioche, 2 hache, 3 épée, 4 pelle, 5 houe, 6 masse ou trident, 7 autre objet.
- * Matériau : 0 aucun, 1 bois, 2 pierre, 3 fer, 4 or, 5 diamant, 6 netherite, 7 cuivre.
+ * <p>Type: 0 hand, 1 pickaxe, 2 axe, 3 sword, 4 shovel, 5 hoe, 6 mace or trident, 7 other item.
+ * Material: 0 none, 1 wood, 2 stone, 3 iron, 4 gold, 5 diamond, 6 netherite, 7 copper.
  *
- * <p>Lu d'après le nom de l'objet (« minecraft:diamond_pickaxe »), qui ne dépend pas des classes
- * internes de Minecraft (les outils n'ont plus de classe propre dans les versions récentes).
+ * <p>Read from the item name ("minecraft:diamond_pickaxe"), which does not depend on Minecraft's
+ * internal classes (tools no longer have their own class in recent versions).
  */
 final class Tools {
   private static Object lastItem;
@@ -43,7 +43,7 @@ final class Tools {
       else if (name.contains("diamond")) tier = 5;
       else if (name.contains("netherite")) tier = 6;
       else if (name.contains("copper")) tier = 7;
-      else tier = 5; // masse, trident : aussi forts qu'un outil en diamant
+      else tier = 5; // mace, trident: as strong as a diamond tool
     }
     lastItem = item;
     lastCode = type + 8 * tier;

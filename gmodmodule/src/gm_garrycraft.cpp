@@ -1,29 +1,29 @@
-// Module binaire GarryCraft pour Garry's Mod (64 bits) : gmcl_garrycraft_win64.dll / gmsv_garrycraft_win64.dll.
+// GarryCraft binary module for Garry's Mod (64-bit): gmcl_garrycraft_win64.dll / gmsv_garrycraft_win64.dll.
 //
-// Canal direct en mémoire partagée entre Minecraft et GMod, à la place des fichiers texte de
-// garrysmod/data/garrycraft. Chaque « fichier » (pose, terrain, mobs, événements...) devient un
-// emplacement de la mémoire « Local\GarryCraftLink1 », protégé par un numéro de séquence (impair
-// pendant l'écriture) : on ne lit jamais un contenu à moitié écrit, et sans passer par le disque.
+// Direct shared memory channel between Minecraft and GMod, replacing the text files in
+// garrysmod/data/garrycraft. Each "file" (pose, terrain, mobs, events...) becomes a
+// slot of the "Local\GarryCraftLink1" memory, protected by a sequence number (odd
+// while being written): half-written content is never read, and the disk is never touched.
 //
 // <pre>
-// En-tête (4096 octets, petit-boutiste)
-//   0 int magie "GCLK"  4 int version (1)
-//   8 long battement de GMod (GetTickCount64, ms)   16 long battement de Minecraft
-//   24 long : dernière fois que le compositeur a mis la profondeur de Minecraft dans GMod
-// Emplacement i (0..15) à 4096 + i × 1 Mio :
-//   +0 long séquence (impaire pendant l'écriture)  +8 int longueur   +64 données (1 Mio - 64)
+// Header (4096 bytes, little-endian)
+//   0 int magic "GCLK"  4 int version (1)
+//   8 long GMod heartbeat (GetTickCount64, ms)   16 long Minecraft heartbeat
+//   24 long: last time the compositor put the Minecraft depth into GMod
+// Slot i (0..15) at 4096 + i x 1 MiB:
+//   +0 long sequence (odd while being written)  +8 int length   +64 data (1 MiB - 64)
 // </pre>
 //
-// L'API Lua est appelée par les fonctions exportées de lua_shared.dll (LuaJIT), trouvées au
-// chargement : aucun en-tête de GMod n'est nécessaire. Si l'une manque, le module ne fait rien et
-// GarryCraft continue avec les fichiers.
+// The Lua API is called through the functions exported by lua_shared.dll (LuaJIT), found at
+// load time: no GMod header is needed. If one is missing, the module does nothing and
+// GarryCraft keeps using the files.
 //
-// Lua : table globale GarryCraftLink
-//   Read(i) -> texte ou nil (jamais écrit / illisible), séquence
-//   Seq(i) -> séquence (0 = jamais écrit)
-//   Write(i, texte) -> vrai si écrit     Append(i, texte) -> vrai si ajouté (faux si plein)
-//   Beat()  (battement de GMod)          PeerAlive() -> Minecraft a battu il y a moins de 1,5 s
-//   DepthActive() -> profondeur de Minecraft posée par le compositeur (masquage exact)
+// Lua: global table GarryCraftLink
+//   Read(i) -> text or nil (never written / unreadable), sequence
+//   Seq(i) -> sequence (0 = never written)
+//   Write(i, text) -> true if written     Append(i, text) -> true if appended (false if full)
+//   Beat()  (GMod heartbeat)              PeerAlive() -> Minecraft beat less than 1.5 s ago
+//   DepthActive() -> Minecraft depth placed by the compositor (exact masking)
 #include <windows.h>
 
 typedef struct lua_State lua_State;
@@ -63,7 +63,7 @@ static const unsigned long long MAP_SIZE = HEADER + SLOTS * STRIDE;
 
 static HANDLE g_map;
 static unsigned char *g_view;
-static char *g_scratch; // copie de lecture (1 Mio)
+static char *g_scratch; // read copy (1 MiB)
 
 static void copyBytes(void *dst, const void *src, size_t n) {
   unsigned char *d = static_cast<unsigned char *>(dst);
@@ -153,7 +153,7 @@ static int store(lua_State *L, bool append) {
   if (i < 0 || !g_view || !s) { p_pushboolean(L, 0); return 1; }
   unsigned long long *seq = seqOf(i);
   unsigned long long s0 = __atomic_load_n(seq, __ATOMIC_RELAXED);
-  if (s0 & 1) s0++; // écrivain précédent interrompu
+  if (s0 & 1) s0++; // previous writer interrupted
   unsigned start = append ? __atomic_load_n(lenOf(i), __ATOMIC_RELAXED) : 0;
   if (append && (s0 == 0 || start > CAPACITY)) { p_pushboolean(L, 0); return 1; }
   if (start + n > CAPACITY) { p_pushboolean(L, 0); return 1; }
@@ -184,8 +184,8 @@ static int l_peer(lua_State *L) {
   return 1;
 }
 
-// Le compositeur (ReShade) a-t-il mis la profondeur de Minecraft dans GMod il y a peu ?
-// (il écrit l'heure à l'octet 24 de l'en-tête)
+// Did the compositor (ReShade) put the Minecraft depth into GMod recently?
+// (it writes the time at byte 24 of the header)
 static int l_depth(lua_State *L) {
   bool on = false;
   if (g_view) {

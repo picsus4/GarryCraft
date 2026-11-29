@@ -16,20 +16,20 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Terrain lointain : au-delà de la zone détaillée de TerrainLink (32 blocs), jusqu'à 160 blocs
- * autour du joueur, GMod reçoit une carte des hauteurs (le dessus du sol de chaque colonne). Les
- * objets GMod y tombent et s'y posent, et sont cachés derrière les collines, sans geler.
+ * Far terrain: beyond the TerrainLink detailed zone (32 blocks), up to 160 blocks
+ * around the player, GMod receives a height map (the top of the ground of each column). GMod
+ * objects fall and rest on it, and are hidden behind hills, without freezing.
  *
- * <p>Fichier garrysmod/data/garrycraft/terrain_far.txt (emplacement 15 du canal mémoire) :
+ * <p>File garrysmod/data/garrycraft/terrain_far.txt (slot 15 of the memory channel):
  *
  * <pre>
- * GH1 seq ox oy oz minX minZ taille baseY
- * 3 caractères par colonne (x puis z) : hauteur du dessus du sol - baseY en hexadécimal (00 à FE),
- *   puis '1' sol, '2' eau, '3' lave ; "FF0" = inconnu (zone détaillée, chunk pas chargé...)
+ * GH1 seq ox oy oz minX minZ size baseY
+ * 3 characters per column (x then z): height of the top of the ground - baseY in hexadecimal (00 to FE),
+ *   then '1' ground, '2' water, '3' lava; "FF0" = unknown (detailed zone, chunk not loaded...)
  * </pre>
  *
- * Lu avec la carte des hauteurs « MOTION_BLOCKING » de Minecraft (aucun bloc à parcourir), en
- * quelques rangées par image pour ne jamais ralentir le jeu.
+ * Read with Minecraft's "MOTION_BLOCKING" height map (no blocks to scan), a
+ * few rows per frame so that the game is never slowed down.
  */
 public final class FarTerrainLink {
   private static final Logger LOG = LoggerFactory.getLogger("garrycraft");
@@ -41,7 +41,7 @@ public final class FarTerrainLink {
   private static Path folder;
   private static final byte[] work = new byte[SIZE * SIZE * 3];
   private static final byte[] published = new byte[SIZE * SIZE * 3];
-  private static int row = -1; // -1 : pas de passage en cours
+  private static int row = -1; // -1: no pass in progress
   private static int centerX, centerY, centerZ;
   private static boolean hasCenter;
   private static int passMinX, passMinZ, passBaseY, passNearX, passNearZ, passNearX1, passNearZ1;
@@ -56,7 +56,7 @@ public final class FarTerrainLink {
     folder = gmodFolder;
   }
 
-  /** Nouveau monde : tout est renvoyé. */
+  /** New world: everything is sent again. */
   static void reset() {
     row = -1;
     hasCenter = false;
@@ -64,7 +64,7 @@ public final class FarTerrainLink {
     nextPass = 0;
   }
 
-  /** Sur le thread de rendu, à chaque image. */
+  /** On the render thread, every frame. */
   static void tick(double camX, double camY, double camZ) {
     if (folder == null || !TerrainLink.hasOrigin()) return;
     Level level = Minecraft.getInstance().level;
@@ -76,7 +76,7 @@ public final class FarTerrainLink {
         int cx = (int) Math.floor(camX), cy = (int) Math.floor(camY), cz = (int) Math.floor(camZ);
         if (!hasCenter || Math.abs(cx - centerX) > RECENTER || Math.abs(cz - centerZ) > RECENTER
             || Math.abs(cy - centerY) > RECENTER) {
-          // Centre aligné sur 16 blocs : GMod garde ses morceaux d'un passage à l'autre.
+          // Center aligned on 16 blocks: GMod keeps its chunks from one pass to the next.
           centerX = Math.floorDiv(cx, 16) * 16;
           centerZ = Math.floorDiv(cz, 16) * 16;
           centerY = cy;
@@ -85,8 +85,8 @@ public final class FarTerrainLink {
         passMinX = centerX - FAR;
         passMinZ = centerZ - FAR;
         passBaseY = centerY - 128;
-        // Zone détaillée exclue, rognée sur la grille de 16 : quand elle glisse de quelques blocs,
-        // le terrain lointain ne change pas (GMod n'a rien à refaire).
+        // Detailed zone excluded, trimmed to the 16 grid: when it slides by a few blocks,
+        // the far terrain does not change (GMod has nothing to rebuild).
         int nx = TerrainLink.nearMinX, nz = TerrainLink.nearMinZ;
         if (nx == Integer.MIN_VALUE) {
           passNearX = Integer.MIN_VALUE;
@@ -117,7 +117,7 @@ public final class FarTerrainLink {
       nextPass = System.nanoTime() + 2_000_000_000L;
       if (!errorLogged) {
         errorLogged = true;
-        LOG.error("[GarryCraft] Lecture du terrain lointain impossible", t);
+        LOG.error("[GarryCraft] Could not read the far terrain", t);
       }
     }
   }
@@ -132,12 +132,12 @@ public final class FarTerrainLink {
       for (int dx = 0; dx < SIZE; dx++, i += 3) {
         int x = passMinX + dx;
         if (near && x >= passNearX && x < passNearX1 && z >= passNearZ && z < passNearZ1) {
-          unknown(i); // zone détaillée : déjà envoyée bloc par bloc
+          unknown(i); // detailed zone: already sent block by block
           continue;
         }
-        int h = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z); // dessus + 1
+        int h = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z); // top + 1
         if (h <= minY) {
-          unknown(i); // chunk pas chargé, ou vide
+          unknown(i); // chunk not loaded, or empty
           continue;
         }
         pos.set(x, h - 1, z);
@@ -150,7 +150,7 @@ public final class FarTerrainLink {
         int rel = h - passBaseY;
         if (rel < 0) rel = 0;
         if (rel > 254) {
-          unknown(i); // bien plus haut que le joueur (plafond de la Nether...)
+          unknown(i); // far above the player (Nether ceiling...)
           continue;
         }
         work[i] = HEX[rel >> 4];

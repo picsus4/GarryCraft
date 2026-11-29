@@ -1,5 +1,5 @@
 #!/bin/sh
-# Compile le module binaire GarryCraft pour Garry's Mod 64 bits (même chaîne que le compositeur).
+# Builds the GarryCraft binary module for 64-bit Garry's Mod (same toolchain as the compositor).
 set -e
 DEPS=${DEPS:-/home/claude/deps}
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -14,4 +14,4 @@ clang --target=x86_64-w64-windows-gnu -shared -nostdlib -fuse-ld=lld -Wl,-e,DllM
   "$OUT/gm_garrycraft.o" "$OUT/chkstk.o" -L"$DEPS/sysroot/lib" -lkernel32 \
   -o "$OUT/gmcl_garrycraft_win64.dll"
 cp "$OUT/gmcl_garrycraft_win64.dll" "$OUT/gmsv_garrycraft_win64.dll"
-echo "OK : $OUT/gmcl_garrycraft_win64.dll"
+echo "OK: $OUT/gmcl_garrycraft_win64.dll"

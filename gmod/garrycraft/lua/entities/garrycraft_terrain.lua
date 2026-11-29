@@ -1,15 +1,15 @@
--- GarryCraft : le terrain Minecraft, sous forme de surface physique invisible.
--- Créé et remplacé par le serveur à chaque changement de terrain.
+-- GarryCraft: the Minecraft terrain, as an invisible physical surface.
+-- Created and replaced by the server on every terrain change.
 
 AddCSLuaFile()
 
 ENT.Type = "anim"
 ENT.Base = "base_anim"
-ENT.PrintName = "Terrain Minecraft (GarryCraft)"
+ENT.PrintName = "Minecraft terrain (GarryCraft)"
 ENT.Spawnable = false
 
 if SERVER then
-    -- convexes : liste de boîtes, chacune donnée par ses 8 coins (positions monde).
+    -- convexes: list of boxes, each given by its 8 corners (world positions).
     function ENT:BuildCollision(convexes)
         local origin = self:GetPos()
         local localConvexes = {}
@@ -20,9 +20,9 @@ if SERVER then
         end
         self:PhysicsInitMultiConvex(localConvexes)
         self:SetSolid(SOLID_VPHYSICS)
-        -- Comme un objet gelé au Physgun (MOVETYPE_VPHYSICS, mouvement coupé) et non un objet
-        -- « sans mouvement » : les roues des véhicules de GMod traversaient le terrain en
-        -- MOVETYPE_NONE, alors qu'elles roulent sur les objets gelés.
+        -- Like an object frozen with the Physgun (MOVETYPE_VPHYSICS, motion disabled) and not a
+        -- "motionless" object: GMod vehicle wheels went through the terrain with
+        -- MOVETYPE_NONE, while they roll on frozen objects.
         self:SetMoveType(MOVETYPE_VPHYSICS)
         self:EnableCustomCollisions(true)
         local phys = self:GetPhysicsObject()
@@ -36,5 +36,5 @@ if SERVER then
 end
 
 function ENT:Draw()
-    -- Invisible : c'est Minecraft qui dessine le terrain.
+    -- Invisible: Minecraft is the one drawing the terrain.
 end

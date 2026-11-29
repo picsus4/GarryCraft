@@ -19,20 +19,20 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Étape 14 : les monstres de Minecraft attaquent les PNJ de GMod.
+ * Step 14: Minecraft monsters attack GMod NPCs.
  *
- * <p>GMod écrit la position de ses PNJ dans garrysmod/data/garrycraft/npcs.txt :
+ * <p>GMod writes the position of its NPCs into garrysmod/data/garrycraft/npcs.txt:
  *
  * <pre>
  * GN1 seq
- * idPNJ x y z hauteur
+ * npcId x y z height
  * </pre>
  *
- * Pour chacun, le mod place dans Minecraft un « double » : un golem de fer sans intelligence,
- * invisible et silencieux, que les zombies, squelettes et araignées prennent pour cible d'eux-mêmes.
- * Quand un monstre le blesse, les dégâts sont envoyés à GMod (mc_events.txt « N idPNJ dégâts
- * genre ») et le double est soigné. Si Minecraft est fermé en pleine partie, les doubles (golems
- * invisibles, silencieux et sans intelligence) sont retirés au lancement suivant.
+ * For each one, the mod places a "double" in Minecraft: an iron golem without AI,
+ * invisible and silent, that zombies, skeletons and spiders target on their own.
+ * When a monster hurts it, the damage is sent to GMod (mc_events.txt "N npcId damage
+ * kind") and the double is healed. If Minecraft is closed mid-game, the doubles (invisible,
+ * silent golems without AI) are removed on the next launch.
  */
 public final class ProxyLink {
   private static final Logger LOG = LoggerFactory.getLogger("garrycraft");
@@ -42,7 +42,7 @@ public final class ProxyLink {
   private static long nextRead, lastSeq = -1, lastChange;
   private static Object lastServer;
   private static boolean errorLogged, announced, cleaned;
-  private static final Map<Integer, Entity> doubles = new HashMap<>(); // serveur uniquement
+  private static final Map<Integer, Entity> doubles = new HashMap<>(); // server only
 
   private record Npc(int id, double x, double y, double z) {}
 
@@ -70,7 +70,7 @@ public final class ProxyLink {
     } catch (Throwable t) {
       if (!errorLogged) {
         errorLogged = true;
-        LOG.error("[GarryCraft] Doubles des PNJ : erreur", t);
+        LOG.error("[GarryCraft] NPC doubles: error", t);
       }
     }
   }
@@ -85,7 +85,7 @@ public final class ProxyLink {
         lastSeq = seq;
         lastChange = now;
       }
-      if (now - lastChange > 2_000_000_000L) return list; // GMod fermé : plus de doubles
+      if (now - lastChange > 2_000_000_000L) return list; // GMod closed: no more doubles
       for (int i = 1; i < lines.size(); i++) {
         String[] v = lines.get(i).trim().split(" ");
         if (v.length < 4) continue;
@@ -93,12 +93,12 @@ public final class ProxyLink {
             Double.parseDouble(v[3])));
       }
     } catch (Exception e) {
-      // fichier absent ou en cours d'écriture
+      // file missing or being written
     }
     return list;
   }
 
-  /** Sur le thread du serveur intégré. */
+  /** On the integrated server thread. */
   private static void sync(ServerLevel level, java.util.UUID playerId, List<Npc> npcs, boolean fresh) {
     if (level == null) return;
     if (fresh || !cleaned) {
@@ -132,8 +132,8 @@ public final class ProxyLink {
         float lost = max - living.getHealth();
         if (lost > 0.01f) {
           LivingEntity attacker = living.getLastHurtByMob();
-          // Seuls les coups des monstres comptent : ceux du joueur et les explosions sont déjà
-          // envoyés à GMod par ailleurs.
+          // Only monster hits count: those of the player and explosions are already
+          // sent to GMod elsewhere.
           if (attacker != null && !attacker.getUUID().equals(playerId)) {
             String kind = attacker.getClass().getSimpleName().contains("Skeleton")
                 || attacker.getClass().getSimpleName().contains("Stray") ? "arrow" : "melee";
@@ -159,13 +159,13 @@ public final class ProxyLink {
       level.addFreshEntity(e);
       if (!announced) {
         announced = true;
-        LOG.info("[GarryCraft] Doubles des PNJ GMod placés : les monstres de Minecraft peuvent les attaquer");
+        LOG.info("[GarryCraft] GMod NPC doubles placed: Minecraft monsters can attack them");
       }
       return e;
     } catch (Throwable t) {
       if (!errorLogged) {
         errorLogged = true;
-        LOG.error("[GarryCraft] Double de PNJ impossible à créer", t);
+        LOG.error("[GarryCraft] Could not create an NPC double", t);
       }
       return null;
     }
@@ -173,7 +173,7 @@ public final class ProxyLink {
 
   private static final java.util.Map<Class<?>, Boolean> monsterCache = new java.util.HashMap<>();
 
-  /** Monstre = sa classe hérite de Monster (nom lisible : jeu non obscurci). */
+  /** Monster = its class inherits from Monster (readable name: game not obfuscated). */
   private static boolean monster(Entity e) {
     return monsterCache.computeIfAbsent(e.getClass(), c -> {
       for (Class<?> k = c; k != null; k = k.getSuperclass()) {
@@ -184,9 +184,9 @@ public final class ProxyLink {
   }
 
   /**
-   * Un double invisible n'est presque jamais repéré par les monstres (dans Minecraft, une créature
-   * invisible n'est vue qu'à 7 % de la distance normale). On le leur désigne donc nous-mêmes : tout
-   * monstre à moins de 16 blocs, sans cible, prend pour cible le double le plus proche.
+   * An invisible double is almost never spotted by monsters (in Minecraft, an invisible
+   * creature is only seen at 7% of the normal distance). So we point it out to them ourselves: every
+   * monster within 16 blocks, without a target, targets the closest double.
    */
   private static void provokeMonsters(ServerLevel level) {
     for (Entity d : doubles.values()) {
@@ -196,7 +196,7 @@ public final class ProxyLink {
         if (!monster(m) || !m.isAlive()) continue;
         LivingEntity current = m.getTarget();
         if (current != null && current.isAlive()) {
-          // Déjà occupé : on ne change que s'il vise un double plus loin que celui-ci.
+          // Already busy: only switch if it targets a double further away than this one.
           if (!isDouble(current) || current.distanceToSqr(m) <= d.distanceToSqr(m)) continue;
         }
         m.setTarget(target);
@@ -208,8 +208,8 @@ public final class ProxyLink {
   private static boolean golemSearched;
 
   /**
-   * Le type « golem de fer », cherché parmi les constantes de EntityType par son nom (le nom de la
-   * constante change selon les versions) ; à défaut un villageois, que les zombies chassent aussi.
+   * The "iron golem" type, looked up among the EntityType constants by its name (the constant
+   * name changes between versions); otherwise a villager, which zombies also hunt.
    */
   private static EntityType<?> golemType() {
     if (golemSearched) return golemType;
@@ -226,21 +226,21 @@ public final class ProxyLink {
         }
         if (name.equals("VILLAGER")) villager = (EntityType<?>) f.get(null);
       } catch (IllegalAccessException ignored) {
-        // constante suivante
+        // next constant
       }
     }
     if (golemType == null) golemType = villager;
-    LOG.info("[GarryCraft] Doubles des PNJ : type {}", golemType);
+    LOG.info("[GarryCraft] NPC doubles: type {}", golemType);
     return golemType;
   }
 
-  /** Un double de GarryCraft : golem (ou villageois) invisible, silencieux et sans intelligence. */
+  /** A GarryCraft double: invisible, silent golem (or villager) without AI. */
   private static boolean isDouble(Entity e) {
     return e.isInvisible() && e.isSilent() && e instanceof Mob mob && mob.isNoAi()
         && golemType != null && e.getType() == golemType;
   }
 
-  /** EntityType.create(Level[, raison d'apparition]) : la signature change selon les versions. */
+  /** EntityType.create(Level[, spawn reason]): the signature changes between versions. */
   private static Entity create(EntityType<?> type, ServerLevel level) throws Exception {
     for (Method m : type.getClass().getMethods()) {
       if (!m.getName().equals("create")) continue;
@@ -270,6 +270,6 @@ public final class ProxyLink {
       e.discard();
       removed++;
     }
-    if (removed > 0) LOG.info("[GarryCraft] {} doubles de PNJ d'une partie précédente retirés", removed);
+    if (removed > 0) LOG.info("[GarryCraft] {} NPC doubles from a previous game removed", removed);
   }
 }

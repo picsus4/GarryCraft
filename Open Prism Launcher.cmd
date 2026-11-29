@@ -1,9 +1,9 @@
 @echo off
-rem Ouvre Prism Launcher (celui de GarryCraft) et met un raccourci "Prism Launcher" sur le Bureau.
+rem Opens Prism Launcher (the GarryCraft one) and puts a "Prism Launcher" shortcut on the desktop.
 set "PRISMDIR=%LOCALAPPDATA%\GarryCraft\prism"
 set "PRISMEXE=%LOCALAPPDATA%\GarryCraft\outils\prism-11.1.1\prismlauncher.exe"
 if not exist "%PRISMEXE%" (
-  echo Prism Launcher introuvable : lance d'abord "Installer GarryCraft".
+  echo Prism Launcher not found: run "Install GarryCraft" first.
   pause
   exit /b 1
 )

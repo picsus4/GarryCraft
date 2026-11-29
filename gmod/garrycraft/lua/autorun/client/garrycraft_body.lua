@@ -1,13 +1,13 @@
--- GarryCraft, côté client de Garry's Mod.
--- Vue à la troisième personne (F5 dans Minecraft) : c'est ton vrai joueur GMod qui est dessiné,
--- placé exactement sur le corps Minecraft (le mod Minecraft rend Steve invisible et envoie la
--- position du corps ; garrycraft_camera.lua y place le joueur GMod). Son arme est dans ses vraies
--- mains : lueur et rayon du Physgun au bon endroit. Ses animations (immobile, marche, course,
--- accroupi) suivent les mouvements du joueur Minecraft, avec la posture de l'arme en main, et il
--- est éclairé par la lumière de Minecraft.
--- Vue à la première personne : le joueur GMod n'est qu'une caméra ; ses armes « en main » sont
--- masquées (leur lueur faisait une tache bleue au sol). L'arme vue à la première personne est
--- dessinée à part et reste visible.
+-- GarryCraft, Garry's Mod client side.
+-- Third-person view (F5 in Minecraft): your actual GMod player is drawn,
+-- placed exactly on the Minecraft body (the Minecraft mod makes Steve invisible and sends the
+-- body position; garrycraft_camera.lua puts the GMod player there). Its weapon is in its real
+-- hands: Physgun glow and beam in the right place. Its animations (idle, walk, run,
+-- crouch) follow the Minecraft player's movement, with the posture of the weapon in hand, and it
+-- is lit by Minecraft's light.
+-- First-person view: the GMod player is only a camera; its weapons "in hand" are
+-- hidden (their glow made a blue spot on the ground). The first-person weapon is
+-- drawn separately and stays visible.
 
 if not GarryCraft then include("autorun/garrycraft_shared.lua") end
 local GC = GarryCraft
@@ -16,22 +16,22 @@ local function bodyMode()
     return GC.BodyMode and GC.BodyMode(LocalPlayer())
 end
 
--- Vue à la 3e personne de Minecraft (hors mode corps GMod, où l'addon anime lui-même le joueur).
+-- Minecraft third-person view (outside GMod body mode, where the addon animates the player itself).
 local function thirdPerson()
     local pose = GC.ClientPose and GC.ClientPose()
     return pose and GC.ClientActive and GC.ClientActive() and not pose.firstPerson and pose.bodyX ~= nil
         and not bodyMode(), pose
 end
 
--- Pour garrycraft_camera.lua : dessiner le joueur local dans la scène ?
+-- For garrycraft_camera.lua: draw the local player in the scene?
 function GC.DrawLocalPlayer()
     local ply = LocalPlayer()
-    if bodyMode() then return true end -- l'addon dessine son personnage (caméra à l'épaule)
+    if bodyMode() then return true end -- the addon draws its character (over-the-shoulder camera)
     local tp = thirdPerson()
     return tp and IsValid(ply) and not ply:InVehicle()
 end
 
--- Armes du joueur : visibles seulement en vue à la troisième personne.
+-- Player weapons: visible only in third-person view.
 hook.Add("Think", "GarryCraft_WorldWeapons", function()
     if not GC.ClientActive or not GC.ClientActive() then return end
     local ply = LocalPlayer()
@@ -42,17 +42,17 @@ hook.Add("Think", "GarryCraft_WorldWeapons", function()
     end
 end)
 
--- Animation : selon la vitesse et la posture du joueur Minecraft (le joueur GMod, téléporté
--- sur le corps à chaque instant, n'a pas de vitesse propre). L'arme traduit ensuite l'activité
--- en posture (Physgun, pistolet...), comme pour tout joueur de GMod.
+-- Animation: from the Minecraft player's speed and posture (the GMod player, teleported
+-- onto the body at every moment, has no speed of its own). The weapon then turns the activity
+-- into a posture (Physgun, pistol...), as for any GMod player.
 hook.Add("CalcMainActivity", "GarryCraft_Body", function(ply, velocity)
     if ply ~= LocalPlayer() then return end
     local tp, pose = thirdPerson()
     if not tp then return end
-    local speed = pose.speed or 0 -- blocs par tick
+    local speed = pose.speed or 0 -- blocks per tick
     local act
     if not pose.onGround and not pose.flying and pose.onGround ~= nil then
-        act = ACT_MP_JUMP -- en l'air (saut, chute)
+        act = ACT_MP_JUMP -- in the air (jump, fall)
     elseif pose.crouch then
         act = speed > 0.01 and ACT_MP_CROUCHWALK or ACT_MP_CROUCH_IDLE
     elseif speed > 0.2 then
@@ -67,13 +67,13 @@ hook.Add("CalcMainActivity", "GarryCraft_Body", function(ply, velocity)
     return act, -1
 end)
 
--- Vitesse réelle du corps (unités Source par seconde), mesurée sur les positions affichées : la
--- direction sert à choisir marche avant, arrière ou de côté (move_x / move_y), comme un joueur GMod.
+-- Real body speed (Source units per second), measured from the drawn positions: the
+-- direction picks walking forward, backward or sideways (move_x / move_y), like a GMod player.
 local bodyVel = Vector(0, 0, 0)
 local lastFeet, lastTime
 
 local function legParams(ply, pose)
-    local speed = (pose.speed or 0) * 20 * 40 -- blocs par tick -> unités par seconde
+    local speed = (pose.speed or 0) * 20 * 40 -- blocks per tick -> units per second
     local yaw = math.rad(-(pose.bodyYaw + 90))
     local fwd, left = math.cos(yaw), math.sin(yaw)
     local vx, vy = bodyVel.x, bodyVel.y
@@ -104,20 +104,20 @@ hook.Add("UpdateAnimation", "GarryCraft_Body", function(ply, velocity, maxSeqGro
     local tp, pose = thirdPerson()
     if not tp then return end
     local speed = applyLegs(ply, pose)
-    -- Vitesse des jambes = vitesse réelle / vitesse prévue par l'animation (comme GMod) : les
-    -- pieds ne glissent pas sur le sol.
+    -- Leg speed = real speed / speed expected by the animation (as in GMod): the
+    -- feet do not slide on the ground.
     local ground = ply:GetSequenceGroundSpeed(ply:GetSequence())
     if not ground or ground < 1 then ground = maxSeqGroundSpeed end
     local rate = 1
     if speed >= 8 and ground and ground > 1 then rate = math.Clamp(speed / ground, 0.3, 2.5) end
     ply:SetPlaybackRate(rate)
-    ply:SetRenderAngles(Angle(0, -(pose.bodyYaw + 90), 0)) -- le corps regarde comme Minecraft
+    ply:SetRenderAngles(Angle(0, -(pose.bodyYaw + 90), 0)) -- the body faces like in Minecraft
     return true
 end)
 
--- Position affichée : exactement les pieds du corps Minecraft, à chaque image. La position
--- réseau du joueur GMod arrive avec du retard (et l'interpolation le faisait flotter ou
--- s'enfoncer dans le sol) : on ne s'en sert pas pour le dessin.
+-- Drawn position: exactly the feet of the Minecraft body, every frame. The network position
+-- of the GMod player arrives late (and interpolation made it float or
+-- sink into the ground): we do not use it for drawing.
 local pinned = false
 local function pinBody()
     local ply = LocalPlayer()
@@ -131,7 +131,7 @@ local function pinBody()
             local dt = now - lastTime
             if dt > 0.004 then
                 local v = (feet - lastFeet) / dt
-                if v:Length() > 1500 then v = Vector(0, 0, 0) end -- téléportation
+                if v:Length() > 1500 then v = Vector(0, 0, 0) end -- teleport
                 bodyVel = LerpVector(math.min(1, dt * 10), bodyVel, v)
                 lastFeet, lastTime = feet, now
             end
@@ -151,15 +151,15 @@ end
 hook.Add("Think", "GarryCraft_PinBody", pinBody)
 hook.Add("PreRender", "GarryCraft_PinBody", pinBody)
 
--- Lumière de Minecraft sur le joueur.
+-- Minecraft light on the player.
 local lit = false
 hook.Add("PrePlayerDraw", "GarryCraft_Body", function(ply)
     if ply ~= LocalPlayer() then return end
     pinBody()
     local tp, pose = thirdPerson()
     if not tp or not pinned then return end
-    -- Le moteur recalcule move_x/move_y d'après la vitesse réseau du joueur (presque nulle) : on
-    -- remet les nôtres juste avant le dessin, sinon il glisse sans bouger les jambes.
+    -- The engine recomputes move_x/move_y from the player's network velocity (almost zero): we
+    -- put ours back right before drawing, otherwise it slides without moving its legs.
     applyLegs(ply, pose)
     ply:InvalidateBoneCache()
     if not GC.ApplyMinecraftLight then return end
@@ -173,8 +173,8 @@ hook.Add("PostPlayerDraw", "GarryCraft_Body", function(ply)
     end
 end)
 
--- Diagnostic (journal) : hauteur des pieds dessinés et du sol sous eux, 1 fois toutes les 2 s en
--- vue à la 3e personne, pour vérifier que le personnage touche bien le sol.
+-- Diagnostic (log): height of the drawn feet and of the ground under them, once every 2 s in
+-- third-person view, to check that the character really touches the ground.
 local nextDiag = 0
 hook.Add("Think", "GarryCraft_BodyDiag", function()
     local tp, pose = thirdPerson()
@@ -184,7 +184,7 @@ hook.Add("Think", "GarryCraft_BodyDiag", function()
     local feet = ply:GetRenderOrigin()
     if not feet then return end
     local tr = util.TraceLine({ start = feet + Vector(0, 0, 30), endpos = feet - Vector(0, 0, 60), filter = ply })
-    local line = string.format("[corps] pieds z=%.1f sol=%s auSol=%s vol=%s act=%s seq=%s vitesse=%.0f",
+    local line = string.format("[body] feet z=%.1f ground=%s onGround=%s fly=%s act=%s seq=%s speed=%.0f",
         feet.z, tr.Hit and string.format("%.1f", tr.HitPos.z) or "aucun", tostring(pose.onGround),
         tostring(pose.flying), tostring(ply.CalcIdeal), ply:GetSequenceName(ply:GetSequence()) or "?",
         (pose.speed or 0) * 800)

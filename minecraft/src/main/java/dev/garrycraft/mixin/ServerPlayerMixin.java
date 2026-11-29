@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Mode armes GMod : les dégâts du joueur sont pour GMod (voir GmodHealth). */
+/** GMod weapons mode: the player's damage is for GMod (see GmodHealth). */
 @Mixin(ServerPlayer.class)
 abstract class ServerPlayerMixin {
   @Inject(method = "hurtServer", at = @At("HEAD"), cancellable = true)

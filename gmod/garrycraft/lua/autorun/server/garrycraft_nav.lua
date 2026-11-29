@@ -1,12 +1,12 @@
--- GarryCraft, côté serveur : carte de navigation (navmesh) sur le terrain Minecraft.
--- Les PNJ « nextbot » des addons du Workshop (et ceux de GMod) trouvent leur chemin grâce au
--- navmesh de la map. Le terrain Minecraft n'en avait pas : ils restaient plantés ou marchaient
--- dans le vide. Ici, chaque surface où l'on peut marcher (bloc solide, deux blocs libres
--- au-dessus) devient une zone de navigation, reliée à ses voisines (marche d'un bloc : on saute ;
--- descente jusqu'à 3 blocs : sens unique).
+-- GarryCraft, server side: navigation mesh (navmesh) on the Minecraft terrain.
+-- "Nextbot" NPCs from Workshop addons (and GMod's own) find their way using the map
+-- navmesh. The Minecraft terrain had none: they stood still or walked
+-- into the void. Here, every walkable surface (solid block, two free blocks
+-- above) becomes a navigation area, linked to its neighbors (one-block step: jump;
+-- drop of up to 3 blocks: one way).
 --
--- Zones regroupées en rectangles dans des morceaux de 8 x 8 colonnes alignés sur le monde :
--- seuls les morceaux qui changent sont refaits, petit à petit (quelques millisecondes par tick).
+-- Areas grouped into rectangles in 8 x 8 column chunks aligned on the world:
+-- only the chunks that change are rebuilt, little by little (a few milliseconds per tick).
 
 if not GarryCraft then include("autorun/garrycraft_shared.lua") end
 local GC = GarryCraft
@@ -18,14 +18,14 @@ local function log(msg)
 end
 
 if not navmesh or not navmesh.CreateNavArea then
-    log("Navmesh : API absente, PNJ des addons sans chemins sur le terrain Minecraft")
+    log("Navmesh: API missing, addon NPCs have no paths on the Minecraft terrain")
     return
 end
 
 local CHUNK = 8
-local BUDGET = 0.002 -- secondes de travail par tick
-local navChunks = {} -- clé -> { sig, areas = { {area, x1, z1, x2, z2, y} } }
-local cellArea = {} -- "x z y" -> zone
+local BUDGET = 0.002 -- seconds of work per tick
+local navChunks = {} -- key -> { sig, areas = { {area, x1, z1, x2, z2, y} } }
+local cellArea = {} -- "x z y" -> area
 local lastSeq, lastBuild, job = nil, 0, nil
 local failed = false
 
@@ -38,7 +38,7 @@ local function walkable(t, x, y, z)
     local c = code(y)
     if c ~= 49 and c ~= 53 then return false end
     local a, b = code(y + 1), code(y + 2)
-    return a ~= 49 and b ~= 49 and a ~= 53 and b ~= 53 and a ~= 51 and a ~= 52 -- ni lave ni feu
+    return a ~= 49 and b ~= 49 and a ~= 53 and b ~= 53 and a ~= 51 and a ~= 52 -- neither lava nor fire
 end
 
 local function chunkSig(t, x0, z0, x1, z1)
@@ -62,7 +62,7 @@ local function removeAreas(c)
     c.areas = {}
 end
 
--- Rectangles de surfaces praticables du morceau (cases de t), à chaque hauteur.
+-- Rectangles of walkable surfaces in the chunk (cells of t), at each height.
 local function buildChunk(t, base, x0, z0, x1, z1)
     local areas = {}
     for y = 0, t.sy - 1 do
@@ -87,7 +87,7 @@ local function buildChunk(t, base, x0, z0, x1, z1)
                     end
                     local bx1, bz1 = t.minX + x, t.minZ + z
                     local bx2, bz2 = t.minX + x2 + 1, t.minZ + z2 + 1
-                    local by = t.minY + y + 1 -- dessus du bloc
+                    local by = t.minY + y + 1 -- top of the block
                     local p1 = GC.ToSource(base, bx1, by, bz1, t.ox, t.oy, t.oz)
                     local p2 = GC.ToSource(base, bx2, by, bz2, t.ox, t.oy, t.oz)
                     local lo = Vector(math.min(p1.x, p2.x), math.min(p1.y, p2.y), p1.z)
@@ -101,7 +101,7 @@ local function buildChunk(t, base, x0, z0, x1, z1)
                         end
                     elseif not ok and not failed then
                         failed = true
-                        log("Navmesh : création de zone impossible (" .. tostring(area) .. ")")
+                        log("Navmesh: could not create area (" .. tostring(area) .. ")")
                     end
                 end
             end
@@ -111,7 +111,7 @@ local function buildChunk(t, base, x0, z0, x1, z1)
     return areas
 end
 
--- Liaisons : chaque case de bord regarde ses 4 voisines, de 1 bloc plus haut à 3 plus bas.
+-- Links: each edge cell looks at its 4 neighbors, from 1 block higher to 3 lower.
 local function connectAll()
     local n = 0
     for _, c in pairs(navChunks) do
@@ -186,11 +186,11 @@ hook.Add("Think", "GarryCraft_Navmesh", function()
         while job and SysTime() - started < BUDGET do
             local ok, a, b = coroutine.resume(job.co)
             if not ok then
-                log("Navmesh : erreur " .. tostring(a))
+                log("Navmesh: error " .. tostring(a))
                 job = nil
             elseif coroutine.status(job.co) == "dead" then
                 if a and a > 0 then
-                    log(string.format("Navmesh : %d morceau(x) refait(s), %d liaison(s), en %.1f s",
+                    log(string.format("Navmesh: %d chunk(s) rebuilt, %d link(s), in %.1f s",
                         a, b or 0, SysTime() - job.started))
                 end
                 job = nil
@@ -199,9 +199,9 @@ hook.Add("Think", "GarryCraft_Navmesh", function()
         return
     end
     local t, base = GC.Terrain, GC.Base()
-    -- Au plus toutes les 10 s : moins de travail, et moins de zones retirées sous les pieds des PNJ.
+    -- At most every 10 s: less work, and fewer areas removed from under the NPCs' feet.
     if not t or not base or t.seq == lastSeq or CurTime() - lastBuild < 15 then return end
-    -- Sans PNJ ni nextbot, pas besoin de chemins : on ne calcule rien (gros gain dans les villes).
+    -- Without NPCs or nextbots, no paths are needed: nothing is computed (a big gain in cities).
     lastBuild = CurTime()
     local anyNpc = false
     for _, e in ipairs(ents.GetAll()) do
@@ -219,4 +219,4 @@ hook.Add("Think", "GarryCraft_Navmesh", function()
 end)
 
 hook.Add("ShutDown", "GarryCraft_Navmesh", clearAll)
-log("Navmesh GarryCraft prêt (PNJ des addons sur le terrain Minecraft)")
+log("GarryCraft navmesh ready (addon NPCs on the Minecraft terrain)")

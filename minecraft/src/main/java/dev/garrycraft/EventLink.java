@@ -33,13 +33,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Étape 9 : les actions de Garry's Mod agissent sur le vrai monde Minecraft, et l'inverse.
+ * Step 9: Garry's Mod actions affect the real Minecraft world, and vice versa.
  *
  * <ul>
- *   <li>Lit garrysmod/data/garrycraft/events.txt (écrit par GMod) : explosions et tirs, appliqués
- *       par le serveur intégré de la partie solo (vraies explosions, mobs touchés, verre cassé).
- *   <li>Écrit garrysmod/data/garrycraft/mc_events.txt : explosions de TNT et de creepers près du
- *       joueur, pour que GMod projette ses objets.
+ *   <li>Reads garrysmod/data/garrycraft/events.txt (written by GMod): explosions and shots, applied
+ *       by the integrated server of the single-player game (real explosions, mobs hit, glass broken).
+ *   <li>Writes garrysmod/data/garrycraft/mc_events.txt: TNT and creeper explosions near the
+ *       player, so that GMod throws its objects.
  * </ul>
  */
 public final class EventLink {
@@ -61,11 +61,11 @@ public final class EventLink {
     newOutSession();
   }
 
-  /** Sur le thread de rendu, à chaque image. */
+  /** On the render thread, every frame. */
   static void tick() {
     if (inFile == null) return;
     long now = System.nanoTime();
-    // Avec le canal mémoire, les ordres de GMod sont lus à chaque image ; sinon 20 fois par seconde.
+    // With the memory channel, GMod's orders are read every frame; otherwise 20 times per second.
     boolean slow = now >= nextPoll;
     if (!slow && !ShmLink.gmodAlive()) return;
     if (slow) nextPoll = now + 50_000_000L;
@@ -78,19 +78,19 @@ public final class EventLink {
     } catch (Throwable t) {
       if (!errorLogged) {
         errorLogged = true;
-        LOG.error("[GarryCraft] Événements GMod <-> Minecraft : erreur", t);
+        LOG.error("[GarryCraft] GMod <-> Minecraft events: error", t);
       }
     }
   }
 
-  /** Vie du joueur : vérifiée sur le thread du serveur (HealthSync), 20 fois par seconde. */
+  /** Player health: checked on the server thread (HealthSync), 20 times per second. */
   private static void syncHealth() {
     Minecraft mc = Minecraft.getInstance();
     MinecraftServer server = mc.getSingleplayerServer();
     if (server == null || mc.player == null || mc.level == null) return;
     var dimension = mc.level.dimension();
     server.execute(() -> {
-      // Lumières de GMod éteintes si GMod ne donne plus de nouvelles.
+      // GMod lights turned off if GMod stops sending news.
       ServerLevel lvl = server.getLevel(dimension);
       if (lvl != null) GlowLink.checkTimeout(lvl);
     });
@@ -102,7 +102,7 @@ public final class EventLink {
   // ---- GMod -> Minecraft --------------------------------------------------------------------
 
   private static void readGmodEvents() throws IOException {
-    // Mémoire partagée (module GMod) si possible, sinon le fichier : même contenu.
+    // Shared memory (GMod module) if possible, otherwise the file: same content.
     byte[] all = ShmLink.readFromGmod(ShmLink.EVENTS);
     if (all == null) {
       if (!Files.exists(inFile)) return;
@@ -119,7 +119,7 @@ public final class EventLink {
     long length = all.length;
     long headerEnd = nl + 1;
     if (!header.equals(inSession)) {
-      // Premier passage : on ignore les anciens événements. Nouvelle session : on lit tout.
+      // First pass: old events are ignored. New session: everything is read.
       inOffset = inSession == null ? length : headerEnd;
       inSession = header;
     }
@@ -130,7 +130,7 @@ public final class EventLink {
     for (int i = all.length - 1; i >= from; i--) {
       if (all[i] == '\n') { last = i; break; }
     }
-    if (last < 0) return; // ligne pas encore finie
+    if (last < 0) return; // line not finished yet
     inOffset = last + 1;
     for (String line : new String(all, from, last - from, StandardCharsets.US_ASCII).split("\n")) {
       if (!line.isBlank()) lines.add(line.trim());
@@ -142,7 +142,7 @@ public final class EventLink {
     if (server == null || mc.level == null || mc.player == null) {
       if (!multiplayerLogged) {
         multiplayerLogged = true;
-        LOG.warn("[GarryCraft] Pas de partie solo : les actions de GMod ne peuvent pas modifier ce monde");
+        LOG.warn("[GarryCraft] Not a single-player game: GMod actions cannot change this world");
       }
       return;
     }
@@ -159,7 +159,7 @@ public final class EventLink {
           } catch (Throwable t) {
             if (!errorLogged) {
               errorLogged = true;
-              LOG.error("[GarryCraft] Événement GMod illisible : {}", line, t);
+              LOG.error("[GarryCraft] Unreadable GMod event: {}", line, t);
             }
           }
         }
@@ -176,8 +176,8 @@ public final class EventLink {
       bullet(level, new Vec3(d(f[2]), d(f[3]), d(f[4])), new Vec3(d(f[5]), d(f[6]), d(f[7])),
           (float) d(f[8]), d(f[9]), f[10].equals("1"), playerId);
     } else if (f.length >= 9 && f[1].equals("T")) {
-      // Mob tenu au Physgun ou au Gravity Gun : déplacé là où le tient GMod, puis lâché ou lancé
-      // avec la vitesse donnée (blocs par tick).
+      // Mob held with the Physgun or the Gravity Gun: moved to where GMod holds it, then dropped or launched
+      // with the given velocity (blocks per tick).
       Entity target = level.getEntity(Integer.parseInt(f[2]));
       if (target == null || !target.isAlive()) return;
       double vx = d(f[6]), vy = d(f[7]), vz = d(f[8]);
@@ -187,7 +187,7 @@ public final class EventLink {
       if (!released) target.resetFallDistance();
       markMoved(target);
     } else if (f.length >= 6 && f[1].equals("K")) {
-      // Objet GMod cassé : particules et bruit de casse de Minecraft, selon sa matière.
+      // Broken GMod object: Minecraft breaking particles and sound, depending on its material.
       BlockPos pos = new BlockPos((int) Math.floor(d(f[2])), (int) Math.floor(d(f[3])),
           (int) Math.floor(d(f[4])));
       BlockState look = switch (f[5]) {
@@ -196,10 +196,10 @@ public final class EventLink {
         case "glass" -> Blocks.GLASS.defaultBlockState();
         default -> Blocks.STONE.defaultBlockState();
       };
-      blockBreakEffect(level, pos, look); // particules + son de bloc cassé
+      blockBreakEffect(level, pos, look); // particles + block break sound
     } else if (f.length >= 6 && f[1].equals("F")) {
-      // Objet ou PNJ en feu dans GMod : le feu prend sur une case d'air posée sur un bloc solide,
-      // dans le rayon donné ; il se propage ensuite tout seul (bois, feuilles, laine...).
+      // Burning object or NPC in GMod: fire starts on an air cell resting on a solid block,
+      // within the given radius; it then spreads by itself (wood, leaves, wool...).
       double cx = d(f[2]), cy = d(f[3]), cz = d(f[4]), r = d(f[5]);
       var rnd = level.getRandom();
       for (int attempt = 0; attempt < 8; attempt++) {
@@ -216,8 +216,8 @@ public final class EventLink {
         }
       }
     } else if (f.length >= 6 && f[1].equals("D")) {
-      // Physgun / Gravity Gun sur un bloc : il est retiré du monde et devient un cube physique dans
-      // GMod (réponse « BD demande x y z nom », ou « - » si ce bloc ne peut pas être pris).
+      // Physgun / Gravity Gun on a block: it is removed from the world and becomes a physics cube in
+      // GMod (answer "BD request x y z name", or "-" if this block cannot be taken).
       BlockPos pos = new BlockPos(Integer.parseInt(f[2]), Integer.parseInt(f[3]), Integer.parseInt(f[4]));
       String request = f[5];
       BlockState state = level.getBlockState(pos);
@@ -231,27 +231,27 @@ public final class EventLink {
       sendToGmod(String.format(java.util.Locale.ROOT, "BD %s %d %d %d %s", request, pos.getX(),
           pos.getY(), pos.getZ(), ok ? name : "-"));
     } else if (f.length >= 6 && f[1].equals("P")) {
-      // Bloc GMod revenu au repos : il redevient un bloc Minecraft (s'il y a de la place).
+      // GMod block back at rest: it becomes a Minecraft block again (if there is room).
       BlockPos pos = new BlockPos(Integer.parseInt(f[2]), Integer.parseInt(f[3]), Integer.parseInt(f[4]));
       BlockState there = level.getBlockState(pos);
       boolean free = there.isAir() || BarrierLink.isOurs(pos.asLong()) || !there.getFluidState().isEmpty();
       if (free && f[5].matches("[a-z0-9_]+")) {
         command(server, "setblock " + pos.getX() + " " + pos.getY() + " " + pos.getZ() + " minecraft:" + f[5]);
       } else if (f[5].matches("[a-z0-9_]+")) {
-        // Pas de place : il tombe en objet à ramasser.
+        // No room: it drops as an item to pick up.
         command(server, String.format(java.util.Locale.ROOT,
             "summon item %d %d %d {Item:{id:\"minecraft:%s\",count:1}}", pos.getX(), pos.getY() + 1,
             pos.getZ(), f[5]));
       }
     } else if (f.length >= 6 && f[1].equals("I")) {
-      // Bloc GMod cassé à la pioche : il tombe en objet à ramasser, comme un bloc.
+      // GMod block broken with a pickaxe: it drops as an item to pick up, like a block.
       if (f[5].matches("[a-z0-9_]+")) {
         command(server, String.format(java.util.Locale.ROOT,
             "summon item %.2f %.2f %.2f {Item:{id:\"minecraft:%s\",count:1}}", d(f[2]), d(f[3]), d(f[4]), f[5]));
       }
     } else if (f.length >= 3 && (f[1].equals("GI") || f[1].equals("GT"))) {
-      // Objet GMod ramassé (GI) : un papier « GMod : nom » qui garde le modèle dans ses données.
-      // Objet reposé (GT) : un exemplaire de ce papier est retiré de l'inventaire.
+      // GMod object picked up (GI): a "GMod: name" paper that keeps the model in its data.
+      // Object put back (GT): one copy of that paper is removed from the inventory.
       String model = f[2];
       if (!model.matches("[A-Za-z0-9_./-]+")) return;
       String item = "minecraft:paper[minecraft:custom_data={garrycraft_model:\"" + model + "\"}]";
@@ -262,11 +262,11 @@ public final class EventLink {
         command(server, "clear @a " + item + " 1");
       }
     } else if (f.length >= 3 && f[1].equals("GB")) {
-      // Bloc Minecraft détaché, ramassé : il redevient l'objet du bloc.
+      // Detached Minecraft block, picked up: it becomes the block item again.
       if (f[2].matches("[a-z0-9_]+")) command(server, "give @a minecraft:" + f[2] + " 1");
     } else if (f.length >= 4 && f[1].equals("G")) {
-      // Mob tenu au Physgun ou au Gravity Gun : contour lumineux bleu clair (surbrillance de
-      // Minecraft, colorée par une équipe), retiré quand on le lâche.
+      // Mob held with the Physgun or the Gravity Gun: light blue glowing outline (Minecraft
+      // glowing effect, colored by a team), removed when it is dropped.
       Entity target = level.getEntity(Integer.parseInt(f[2]));
       if (target == null) return;
       boolean on = f[3].equals("1");
@@ -279,19 +279,19 @@ public final class EventLink {
       command(server, on ? "team join garrycraft_physgun " + id : "team leave " + id);
       target.setGlowingTag(on);
     } else if (f.length >= 2 && f[1].equals("LS")) {
-      // Lumières de GMod : blocs de lumière invisibles dans Minecraft.
+      // GMod lights: invisible light blocks in Minecraft.
       GlowLink.apply(level, f);
     } else if (f.length >= 3 && f[1].equals("HS")) {
-      // Vie du joueur GMod changée (mode armes, mort, réapparition) : même vie ici.
+      // GMod player health changed (weapons mode, death, respawn): same health here.
       HealthSync.fromGmod(server, playerId, d(f[2]));
     } else if (f.length >= 3 && f[1].equals("M")) {
-      // Le joueur reçoit un coup dans GMod (griffes de zombie, matraque, feu...) : il le sent ici.
+      // The player takes a hit in GMod (zombie claws, stunstick, fire...): it is felt here.
       Player player = level.getPlayerByUUID(playerId);
       if (player != null && player.isAlive()) {
         hurt(player, level, level.damageSources().generic(), (float) d(f[2]));
       }
     } else if (f.length >= 7 && f[1].equals("H")) {
-      // Coup reçu dans GMod par la boîte d'un mob : objet lancé, véhicule, griffes d'un PNJ...
+      // Hit taken in GMod by a mob box: thrown object, vehicle, NPC claws...
       Entity target = level.getEntity(Integer.parseInt(f[2]));
       if (target == null || !target.isAlive()) return;
       Player attacker = f[4].equals("1") ? level.getPlayerByUUID(playerId) : null;
@@ -307,8 +307,8 @@ public final class EventLink {
     return Double.parseDouble(s);
   }
 
-  // Explosion : Level.explode(Entity, x, y, z, puissance, ExplosionInteraction.TNT), trouvée par
-  // réflexion (sa signature change selon les versions) ; sinon une TNT invoquée qui explose aussitôt.
+  // Explosion: Level.explode(Entity, x, y, z, power, ExplosionInteraction.TNT), found through
+  // reflection (its signature changes between versions); otherwise a summoned TNT that explodes right away.
   private static Method explodeMethod;
   private static Object tntInteraction;
   private static boolean explodeSearched;
@@ -335,8 +335,8 @@ public final class EventLink {
           }
         }
       }
-      LOG.info("[GarryCraft] Explosions GMod -> Minecraft : {}",
-          explodeMethod != null ? "Level.explode" : "commande /summon tnt");
+      LOG.info("[GarryCraft] GMod -> Minecraft explosions: {}",
+          explodeMethod != null ? "Level.explode" : "/summon tnt command");
     }
     if (explodeMethod != null) {
       try {
@@ -345,7 +345,7 @@ public final class EventLink {
       } catch (Throwable t) {
         if (!explodeLogged) {
           explodeLogged = true;
-          LOG.warn("[GarryCraft] Level.explode a échoué, passage à /summon tnt", t);
+          LOG.warn("[GarryCraft] Level.explode failed, falling back to /summon tnt", t);
         }
         explodeMethod = null;
       }
@@ -357,9 +357,9 @@ public final class EventLink {
     try {
       Object source = call(server, "createCommandSourceStack");
       try {
-        source = call(source, "withSuppressedOutput"); // rien dans le chat
+        source = call(source, "withSuppressedOutput"); // nothing in the chat
       } catch (Exception ignored) {
-        // tant pis : la commande s'affichera peut-être pour les opérateurs
+        // never mind: the command may show up for operators
       }
       Object commands = call(server, "getCommands");
       for (Method m : commands.getClass().getMethods()) {
@@ -371,7 +371,7 @@ public final class EventLink {
     } catch (Throwable t) {
       if (!explodeLogged) {
         explodeLogged = true;
-        LOG.warn("[GarryCraft] Commande impossible : {}", cmd, t);
+        LOG.warn("[GarryCraft] Command failed: {}", cmd, t);
       }
     }
   }
@@ -389,8 +389,8 @@ public final class EventLink {
   }
 
   /**
-   * Une balle de GMod : avance dans le monde Minecraft, casse les blocs fragiles (verre, feuilles,
-   * plantes) qu'elle traverse, s'arrête sur le premier bloc solide ou le premier être touché.
+   * A GMod bullet: travels through the Minecraft world, breaks the fragile blocks (glass, leaves,
+   * plants) it goes through, stops at the first solid block or the first being hit.
    */
   private static void bullet(ServerLevel level, Vec3 from, Vec3 dir, float damage, double distance,
       boolean byPlayer, UUID playerId) {
@@ -412,7 +412,7 @@ public final class EventLink {
       BlockState state = level.getBlockState(pos);
       if (state.isAir()) continue;
       float hardness = state.getDestroySpeed(level, pos);
-      if (hardness >= 0 && hardness <= 0.3f) { // verre, feuilles, fleurs, herbe haute, torches...
+      if (hardness >= 0 && hardness <= 0.3f) { // glass, leaves, flowers, tall grass, torches...
         fragile.add(pos.immutable());
         fragileAt.add(t);
         continue;
@@ -430,7 +430,7 @@ public final class EventLink {
     double targetAt = blockHit;
     for (Entity e : level.getEntities((Entity) null, new AABB(from, end).inflate(1.0),
         e -> e.isAlive() && e.isPickable())) {
-      if (byPlayer && e.getUUID().equals(playerId)) continue; // le joueur ne se tire pas dessus
+      if (byPlayer && e.getUUID().equals(playerId)) continue; // the player does not shoot themselves
       Optional<Vec3> hit = e.getBoundingBox().inflate(0.1).clip(from, end);
       if (hit.isPresent()) {
         double at = from.distanceTo(hit.get());
@@ -445,7 +445,7 @@ public final class EventLink {
       if (fragileAt.get(i) < targetAt) level.destroyBlock(fragile.get(i), true);
     }
     if (target == null && hitState != null) {
-      // Impact sur un bloc : ses particules, juste devant la face touchée.
+      // Impact on a block: its particles, right in front of the face that was hit.
       blockParticles(level, hitPoint.x - d.x * 0.1, hitPoint.y - d.y * 0.1, hitPoint.z - d.z * 0.1,
           hitState, 8);
     }
@@ -465,9 +465,9 @@ public final class EventLink {
   private static boolean particlesSearched;
 
   /**
-   * Particules d'un bloc (comme quand on le frappe) : ServerLevel.sendParticles(new
-   * BlockParticleOption(ParticleTypes.BLOCK, état), x, y, z, nombre, ...). Par réflexion, ces
-   * signatures changeant selon les versions.
+   * Block particles (as when hitting it): ServerLevel.sendParticles(new
+   * BlockParticleOption(ParticleTypes.BLOCK, state), x, y, z, count, ...). Through reflection, since these
+   * signatures change between versions.
    */
   private static void blockParticles(ServerLevel level, double x, double y, double z, BlockState state,
       int count) {
@@ -492,10 +492,10 @@ public final class EventLink {
           }
         }
       } catch (Throwable t) {
-        LOG.warn("[GarryCraft] Particules d'impact indisponibles", t);
+        LOG.warn("[GarryCraft] Impact particles unavailable", t);
       }
       if (blockParticleOption == null || sendParticles == null) {
-        LOG.warn("[GarryCraft] Particules d'impact indisponibles dans cette version");
+        LOG.warn("[GarryCraft] Impact particles unavailable in this version");
       }
     }
     if (blockParticleOption == null || sendParticles == null) return;
@@ -503,7 +503,7 @@ public final class EventLink {
       Object option = blockParticleOption.newInstance(blockParticleType, state);
       sendParticles.invoke(level, option, x, y, z, count, 0.05, 0.05, 0.05, 0.15);
     } catch (Throwable t) {
-      sendParticles = null; // on n'insiste pas
+      sendParticles = null; // do not insist
     }
   }
 
@@ -511,8 +511,8 @@ public final class EventLink {
   private static boolean breakSearched;
 
   /**
-   * Événement 2001 de Minecraft (« bloc cassé ») : Level.levelEvent(…, 2001, pos, Block.getId(état)).
-   * Par réflexion, la signature pouvant changer selon les versions.
+   * Minecraft event 2001 ("block broken"): Level.levelEvent(..., 2001, pos, Block.getId(state)).
+   * Through reflection, since the signature may change between versions.
    */
   private static void blockBreakEffect(ServerLevel level, BlockPos pos, BlockState look) {
     if (!breakSearched) {
@@ -533,7 +533,7 @@ public final class EventLink {
         }
       }
       if (getIdMethod == null || levelEventMethod == null) {
-        LOG.warn("[GarryCraft] Effet de casse Minecraft indisponible dans cette version");
+        LOG.warn("[GarryCraft] Minecraft break effect unavailable in this version");
       }
     }
     if (getIdMethod == null || levelEventMethod == null) return;
@@ -542,11 +542,11 @@ public final class EventLink {
       if (levelEventMethod.getParameterCount() == 3) levelEventMethod.invoke(level, 2001, pos, id);
       else levelEventMethod.invoke(level, null, 2001, pos, id);
     } catch (Throwable t) {
-      getIdMethod = null; // on n'insiste pas
+      getIdMethod = null; // do not insist
     }
   }
 
-  /** « block.minecraft.oak_planks » -> « oak_planks » (blocs de Minecraft seulement). */
+  /** "block.minecraft.oak_planks" -> "oak_planks" (Minecraft blocks only). */
   static String blockName(BlockState state) {
     String id = state.getBlock().getDescriptionId();
     String prefix = "block.minecraft.";
@@ -557,9 +557,9 @@ public final class EventLink {
       java.util.regex.Pattern.compile("garrycraft_model\\s*:\\s*\"([^\"]+)\"");
 
   /**
-   * Donne un nom lisible (« GMod : furniturecouch001a ») aux papiers d'objets GMod qui n'en ont
-   * pas encore. Par réflexion (DataComponents.CUSTOM_NAME, Component.literal) : si ces noms changent,
-   * l'objet garde simplement le nom « Papier ».
+   * Gives a readable name ("GMod: furniturecouch001a") to the GMod object papers that do not have
+   * one yet. Through reflection (DataComponents.CUSTOM_NAME, Component.literal): if these names change,
+   * the item simply keeps the "Paper" name.
    */
   private static void nameGmodItems(ServerLevel level, UUID playerId) {
     Player player = level.getPlayerByUUID(playerId);
@@ -577,7 +577,7 @@ public final class EventLink {
         if (!m.find() || components.contains("custom_name")) continue;
         String model = m.group(1);
         String shortName = model.substring(model.lastIndexOf('/') + 1).replace(".mdl", "");
-        Object text = literal.invoke(null, "GMod : " + shortName);
+        Object text = literal.invoke(null, "GMod: " + shortName);
         for (Method set : stack.getClass().getMethods()) {
           if (set.getName().equals("set") && set.getParameterCount() == 2) {
             set.invoke(stack, nameType, text);
@@ -586,7 +586,7 @@ public final class EventLink {
         }
       }
     } catch (Throwable t) {
-      // pas de nom : le papier reste « Papier », il fonctionne pareil
+      // no name: the paper stays "Paper", it works the same
     }
   }
 
@@ -594,7 +594,7 @@ public final class EventLink {
   private static Method teleportMethod;
   private static boolean teleportSearched;
 
-  /** Entity.teleportTo(x, y, z) (prévient les clients), sinon setPos. */
+  /** Entity.teleportTo(x, y, z) (notifies the clients), otherwise setPos. */
   static void teleport(Entity e, double x, double y, double z) {
     if (!teleportSearched) {
       teleportSearched = true;
@@ -619,22 +619,22 @@ public final class EventLink {
   }
 
   /**
-   * La nouvelle position et la nouvelle vitesse partent tout de suite vers l'écran (Minecraft 26.3 :
-   * Entity.needsSync et Entity.syncVelocity, l'ancien hurtMarked n'existe plus).
+   * The new position and velocity go to the screen right away (Minecraft 26.3:
+   * Entity.needsSync and Entity.syncVelocity, the old hurtMarked no longer exists).
    */
   private static void markMoved(Entity e) {
     e.needsSync = true;
     e.syncVelocity = true;
   }
 
-  /** Entity.hurtServer(ServerLevel, DamageSource, float) : Minecraft 26.3. */
+  /** Entity.hurtServer(ServerLevel, DamageSource, float): Minecraft 26.3. */
   private static void hurt(Entity e, ServerLevel level, DamageSource source, float amount) {
     try {
       e.hurtServer(level, source, amount);
     } catch (Throwable t) {
       if (!errorLogged) {
         errorLogged = true;
-        LOG.error("[GarryCraft] Impossible de blesser {}", e, t);
+        LOG.error("[GarryCraft] Could not hurt {}", e, t);
       }
     }
   }
@@ -646,8 +646,8 @@ public final class EventLink {
   private static final Map<Integer, Watched> watched = new HashMap<>();
 
   /**
-   * Repère les TNT allumées et les creepers qui gonflent près du joueur. Quand l'un d'eux disparaît
-   * juste avant d'exploser, c'est qu'il a explosé : on prévient GMod.
+   * Spots lit TNT and swelling creepers near the player. When one of them disappears
+   * right before exploding, it exploded: GMod is told.
    */
   private static void watchExplosives() {
     Minecraft mc = Minecraft.getInstance();
@@ -697,7 +697,7 @@ public final class EventLink {
     }
   }
 
-  private static boolean shmOut; // la session en cours est aussi dans la mémoire partagée
+  private static boolean shmOut; // the current session is also in the shared memory
 
   private static void newOutSession() {
     String header = "ME1 " + System.currentTimeMillis() + "\n";
@@ -714,14 +714,14 @@ public final class EventLink {
     String line = (++outSeq) + " " + event + "\n";
     if (outSize + line.length() > MAX_OUT) newOutSession();
     if (shmOut && !(shmOut = ShmLink.append(ShmLink.MC_EVENTS, line))) {
-      ShmLink.write(ShmLink.MC_EVENTS, new byte[0]); // vidé : GMod relit le fichier
+      ShmLink.write(ShmLink.MC_EVENTS, new byte[0]); // emptied: GMod rereads the file
     }
     try {
       Files.writeString(outFile, line, StandardCharsets.US_ASCII, StandardOpenOption.APPEND);
       outSize += line.length();
-      LOG.info("[GarryCraft] Explosion Minecraft envoyée à GMod : {}", event);
+      LOG.info("[GarryCraft] Minecraft explosion sent to GMod: {}", event);
     } catch (IOException e) {
-      // GMod lit peut-être le fichier : l'explosion est perdue, sans gravité
+      // GMod may be reading the file: the explosion is lost, no big deal
     }
   }
 }
