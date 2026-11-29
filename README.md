@@ -18,7 +18,7 @@
 GarryCraft fuses two games running side by side on the same PC. **Minecraft 26.3** (with Fabric) provides the world: terrain, blocks, mobs, the player and the lighting. **Garry's Mod** provides physics, props, the Physgun, the Tool Gun, weapons, NPCs and Workshop addons. The two images are merged pixel by pixel: a GMod barrel rolls across Minecraft blocks, hides behind a Minecraft fence, and a GMod NPC gets lit by a Minecraft torch.
 
 > [!WARNING]
-> **GarryCraft is an early experimental project and far from finished.** Expect bugs, visual glitches, missing features and the occasional crash of either game. Back up any Minecraft world or GMod save you care about before playing with it. Windows 10/11 only; you need to own Minecraft: Java Edition and Garry's Mod (Steam). Bug reports are very welcome: open an issue with the output of `Diagnostic GarryCraft.cmd`.
+> **GarryCraft is an early experimental project and far from finished.** Expect bugs, visual glitches, missing features and the occasional crash of either game. Windows 10/11 only; you need to own Minecraft: Java Edition and Garry's Mod (Steam). Bug reports are very welcome: open an issue with the output of `Diagnostic GarryCraft.cmd`.
 
 ## Preview
 
