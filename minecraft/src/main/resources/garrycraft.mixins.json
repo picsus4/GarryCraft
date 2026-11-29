@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "package": "dev.garrycraft.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "CameraMixin",
+    "MinecraftMixin",
+    "GameRendererMixin",
+    "ServerPlayerMixin",
+    "LivingEntityMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

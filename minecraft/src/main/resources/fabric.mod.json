@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "garrycraft",
+  "version": "${version}",
+  "name": "GarryCraft",
+  "description": "Garry's Mod rendu et joué dans Minecraft : caméra, terrain, armes, physique, lumière et vie partagés avec Garry's Mod.",
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["dev.garrycraft.GarryCraftClient"]
+  },
+  "mixins": [{"config": "garrycraft.mixins.json", "environment": "client"}],
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": "26.3",
+    "java": ">=25"
+  }
+}

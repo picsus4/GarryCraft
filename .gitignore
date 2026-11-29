@@ -1,0 +1,31 @@
+# Compilation
+build/
+*.o
+*.obj
+*.class
+
+# Gradle
+.gradle/
+minecraft/run/
+!minecraft/gradle/wrapper/gradle-wrapper.jar
+
+# Sources de Minecraft décompilées (preparer_sources.bat), jamais publiées
+sources/
+
+# Journaux et fichiers temporaires
+*.log
+*.tmp
+*.bak
+*~
+
+# IDE et systèmes
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Secrets éventuels
+.env
+.env.*
