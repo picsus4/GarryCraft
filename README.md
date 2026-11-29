@@ -1,6 +1,8 @@
-# GarryCraft
+<h1 align="center">
+  <img src="docs/media/logo.png" alt="GarryCraft" width="720">
+</h1>
 
-**Garry's Mod, rendered and played inside Minecraft.**
+<p align="center"><b>Garry's Mod, rendered and played inside Minecraft.</b></p>
 
 <p align="center">
   <a href="https://github.com/picsus4/GarryCraft/releases/latest"><img alt="Download latest release" src="https://img.shields.io/badge/download-latest%20release-1194f6?style=for-the-badge&labelColor=1b1f24"></a>
