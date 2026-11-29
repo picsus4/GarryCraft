@@ -2,6 +2,17 @@
 
 **Garry's Mod, rendered and played inside Minecraft.**
 
+<p align="center">
+  <a href="https://github.com/picsus4/GarryCraft/releases/latest"><img alt="Download latest release" src="https://img.shields.io/badge/download-latest%20release-1194f6?style=for-the-badge&labelColor=1b1f24"></a>
+</p>
+
+<p align="center">
+  <img alt="Garry's Mod x86-64" src="https://img.shields.io/badge/Garry%27s%20Mod-x86--64-f47c20?labelColor=1b1f24">
+  <img alt="Minecraft Java 26.3" src="https://img.shields.io/badge/Minecraft%20Java-26.3-3c8527?labelColor=1b1f24">
+  <img alt="Windows 10 | 11 x64" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-0078d6?labelColor=1b1f24">
+  <a href="LICENSE"><img alt="License MIT" src="https://img.shields.io/badge/license-MIT-8b5cf6?labelColor=1b1f24"></a>
+</p>
+
 GarryCraft fuses two games running side by side on the same PC. **Minecraft 26.3** (with Fabric) provides the world: terrain, blocks, mobs, the player and the lighting. **Garry's Mod** provides physics, props, the Physgun, the Tool Gun, weapons, NPCs and Workshop addons. The two images are merged pixel by pixel: a GMod barrel rolls across Minecraft blocks, hides behind a Minecraft fence, and a GMod NPC gets lit by a Minecraft torch.
 
 > Experimental project, Windows 10/11 only. You need to own Minecraft: Java Edition and Garry's Mod (Steam).
