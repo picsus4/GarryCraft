@@ -87,6 +87,7 @@ flowchart LR
     end
 
     subgraph GM["Garry's Mod x86-64 (local game)"]
+        direction TB
         DLL["C++ module<br/>(shared memory)"]
         LUA["Lua addon<br/>(camera, terrain, physics,<br/>weapons, NPCs)"]
         COMP["Compositor<br/>(ReShade add-on, D3D9)"]
