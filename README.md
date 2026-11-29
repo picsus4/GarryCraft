@@ -8,8 +8,18 @@ The project is inspired by [EldenCraft](https://github.com/SocketByte/EldenCraft
 
 > Experimental project, Windows 10/11 only. You need to own Minecraft: Java Edition and Garry's Mod (Steam).
 
+## Preview
+
+| | |
+|:---:|:---:|
+| ![Third-person body mode with a Workshop addon, among Minecraft mobs](docs/media/body-mode.gif) | ![GMod spawn menu and Tool Gun on Minecraft terrain](docs/media/spawn-menu.gif) |
+| Third-person body mode (Workshop addon) among Minecraft mobs | Spawn menu and Tool Gun on Minecraft terrain |
+| ![Physgun holding a Workshop NPC above Minecraft blocks](docs/media/physgun.gif) | ![Night in Minecraft, lit GMod weapon](docs/media/night.gif) |
+| Physgun holding a Workshop NPC | Minecraft night lighting on GMod |
+
 ## Contents
 
+- [Preview](#preview)
 - [Features](#features)
 - [How it works](#how-it-works)
 - [Requirements](#requirements)
