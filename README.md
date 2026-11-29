@@ -4,8 +4,6 @@
 
 GarryCraft fuses two games running side by side on the same PC. **Minecraft 26.3** (with Fabric) provides the world: terrain, blocks, mobs, the player and the lighting. **Garry's Mod** provides physics, props, the Physgun, the Tool Gun, weapons, NPCs and Workshop addons. The two images are merged pixel by pixel: a GMod barrel rolls across Minecraft blocks, hides behind a Minecraft fence, and a GMod NPC gets lit by a Minecraft torch.
 
-The project is inspired by [EldenCraft](https://github.com/SocketByte/EldenCraft), which does the same with Elden Ring.
-
 > Experimental project, Windows 10/11 only. You need to own Minecraft: Java Edition and Garry's Mod (Steam).
 
 ## Preview
@@ -210,6 +208,6 @@ Useful logs:
 
 GarryCraft is released under the [MIT License](LICENSE).
 
-- Inspired by [EldenCraft](https://github.com/SocketByte/EldenCraft) (MIT, SocketByte): same Minecraft, Fabric and Loom versions.
+- Parts of the frame export and the ReShade setup are adapted from [EldenCraft](https://github.com/SocketByte/EldenCraft) (MIT, SocketByte).
 - The Gradle wrapper comes from the Gradle project (Apache 2.0).
 - Minecraft is a trademark of Mojang/Microsoft, Garry's Mod of Facepunch Studios. GarryCraft is not affiliated with either and ships none of their files.
