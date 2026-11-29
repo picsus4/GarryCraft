@@ -112,6 +112,9 @@ Java 25, Prism Launcher and ReShade are downloaded automatically by the installe
 
 ## Installation
 
+> [!IMPORTANT]
+> You need to **own both games**: **Garry's Mod** on Steam (64-bit **x86-64** branch, set in Steam → Garry's Mod → Properties → Betas) and **Minecraft: Java Edition 26.3**. GarryCraft is **single-player only, on one PC**: a local Garry's Mod game and a single-player Minecraft world running side by side. Online GMod servers and Minecraft multiplayer (LAN or server) are not supported and break the link between the two games.
+
 1. Download the project (**Code → Download ZIP** on GitHub) and extract it, for example to `Downloads\garrycraft`.
 2. Close Minecraft, Prism Launcher and Garry's Mod.
 3. Double-click **`Install GarryCraft.cmd`**. The installer:
