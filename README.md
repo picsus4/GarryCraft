@@ -12,8 +12,8 @@ The project is inspired by [EldenCraft](https://github.com/SocketByte/EldenCraft
 
 | | |
 |:---:|:---:|
-| ![Third-person body mode with a Workshop addon, among Minecraft mobs](docs/media/body-mode.gif) | ![GMod spawn menu and Tool Gun on Minecraft terrain](docs/media/spawn-menu.gif) |
-| Third-person body mode (Workshop addon) among Minecraft mobs | Spawn menu and Tool Gun on Minecraft terrain |
+| ![Third-person body mode with a Workshop addon](docs/media/body-mode.gif) | ![GMod spawn menu and Tool Gun on Minecraft terrain](docs/media/spawn-menu.gif) |
+| Third-person body mode (Workshop addon) | Spawn menu and Tool Gun on Minecraft terrain |
 | ![Physgun holding a Workshop NPC above Minecraft blocks](docs/media/physgun.gif) | ![Night in Minecraft, lit GMod weapon](docs/media/night.gif) |
 | Physgun holding a Workshop NPC | Minecraft night lighting on GMod |
 
