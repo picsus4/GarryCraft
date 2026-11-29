@@ -3,7 +3,7 @@
   "id": "garrycraft",
   "version": "${version}",
   "name": "GarryCraft",
-  "description": "Garry's Mod rendu et joué dans Minecraft : caméra, terrain, armes, physique, lumière et vie partagés avec Garry's Mod.",
+  "description": "Garry's Mod rendered and played inside Minecraft: camera, terrain, weapons, physics, lighting and health shared with Garry's Mod.",
   "license": "MIT",
   "environment": "client",
   "entrypoints": {

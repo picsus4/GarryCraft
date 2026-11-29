@@ -1,11 +1,11 @@
 * text=auto
-# Windows : les scripts .cmd et .ps1 doivent garder des fins de ligne CRLF
+# Windows: .cmd and .ps1 scripts must keep CRLF line endings
 *.cmd text eol=crlf
 *.bat text eol=crlf
 *.ps1 text eol=crlf
 gradlew text eol=lf
 *.sh text eol=lf
-# Binaires
+# Binaries
 *.dll binary
 *.addon64 binary
 *.jar binary

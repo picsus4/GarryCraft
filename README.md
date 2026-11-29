@@ -1,183 +1,185 @@
 # GarryCraft
 
-**Garry's Mod, rendu et joué dans Minecraft.**
+**Garry's Mod, rendered and played inside Minecraft.**
 
-GarryCraft fusionne deux jeux qui tournent en même temps sur le même PC : **Minecraft 26.3** (avec Fabric) fournit le monde (terrain, blocs, mobs, joueur, lumière) et **Garry's Mod** fournit la physique, les objets, le Physgun, le Tool Gun, les armes, les PNJ et les addons du Workshop. Les deux images sont fusionnées pixel par pixel : un baril de GMod roule sur les blocs, se cache derrière une barrière Minecraft, et un PNJ de GMod se fait éclairer par une torche.
+GarryCraft fuses two games running side by side on the same PC. **Minecraft 26.3** (with Fabric) provides the world: terrain, blocks, mobs, the player and the lighting. **Garry's Mod** provides physics, props, the Physgun, the Tool Gun, weapons, NPCs and Workshop addons. The two images are merged pixel by pixel: a GMod barrel rolls across Minecraft blocks, hides behind a Minecraft fence, and a GMod NPC gets lit by a Minecraft torch.
 
-Le projet s'inspire d'[EldenCraft](https://github.com/SocketByte/EldenCraft), qui fait la même chose avec Elden Ring.
+The project is inspired by [EldenCraft](https://github.com/SocketByte/EldenCraft), which does the same with Elden Ring.
 
-> Projet expérimental, pour Windows 10/11 uniquement. Il faut posséder Minecraft Java Edition et Garry's Mod (Steam).
+> Experimental project, Windows 10/11 only. You need to own Minecraft: Java Edition and Garry's Mod (Steam).
 
-## Sommaire
+## Contents
 
-- [Fonctionnalités](#fonctionnalités)
-- [Comment ça marche](#comment-ça-marche)
-- [Prérequis](#prérequis)
+- [Features](#features)
+- [How it works](#how-it-works)
+- [Requirements](#requirements)
 - [Installation](#installation)
-- [Lancer le jeu](#lancer-le-jeu)
-- [Commandes en jeu](#commandes-en-jeu)
-- [Structure du dépôt](#structure-du-dépôt)
-- [Compiler soi-même](#compiler-soi-même)
-- [Dépannage](#dépannage)
-- [Limites connues](#limites-connues)
+- [Launching the game](#launching-the-game)
+- [In-game controls](#in-game-controls)
+- [Repository layout](#repository-layout)
+- [Building from source](#building-from-source)
+- [Troubleshooting](#troubleshooting)
+- [Known limitations](#known-limitations)
 - [Technologies](#technologies)
-- [Licence et remerciements](#licence-et-remerciements)
+- [License and credits](#license-and-credits)
 
-## Fonctionnalités
+## Features
 
-- **Une seule image** : le compositeur (add-on ReShade dans GMod) affiche l'image de Minecraft derrière la scène de GMod, avec la vraie profondeur de Minecraft. Les objets de GMod sont cachés derrière les blocs pixel par pixel, même derrière une barrière ou des feuilles.
-- **Le terrain Minecraft devient physique dans GMod** : les objets tombent, roulent et rebondissent sur les blocs (y compris dalles, escaliers, barrières), jusqu'à 160 blocs autour du joueur.
-- **Toutes les armes de GMod** (mode armes, touche X) : Physgun, Tool Gun, Gravity Gun, armes de Half-Life 2 et des addons, pilotées depuis Minecraft, avec le menu Q de GMod.
-- **Les deux mondes agissent l'un sur l'autre** : explosions qui cassent les blocs, mobs Minecraft touchés par les armes GMod, PNJ GMod qui marchent sur le terrain (navmesh généré), redstone, portes, leviers.
-- **Vie synchronisée** : dégâts cohérents entre les deux jeux, mort et réapparition dans GMod, mode créatif = invisible et invulnérable pour les PNJ.
-- **Lumière partagée** : les objets GMod prennent la lumière de Minecraft (jour, nuit, torches) ; les lampes, le feu et la lampe torche de GMod éclairent Minecraft.
-- **Véhicules GMod** : Minecraft suit le véhicule, caméra comprise.
-- **Mode corps GMod** : les armes qui pilotent tout le corps (Metal Gear Solid V : ramper, escalader, plonger, caméra à l'épaule) font marcher le joueur GMod, et Minecraft le suit, avec une interpolation fluide.
-- **Compatibilité avec le Workshop** : pour les addons, le terrain Minecraft est « le monde » (traces, impacts, portails, décalques).
-- **Vue à la troisième personne** (F5) : c'est le vrai personnage GMod qui est dessiné, animé selon les mouvements du joueur Minecraft.
+- **One single image**: the compositor (a ReShade add-on inside GMod) draws the Minecraft image behind the GMod scene, together with Minecraft's real depth buffer. GMod objects are hidden behind blocks pixel by pixel, even behind fences or leaves.
+- **Minecraft terrain becomes physical in GMod**: props fall, roll and bounce on blocks (slabs, stairs and fences included), up to 160 blocks around the player.
+- **Every GMod weapon** (weapons mode, X key): Physgun, Tool Gun, Gravity Gun, Half-Life 2 weapons and addon weapons, driven from Minecraft, with GMod's spawn menu (Q).
+- **Both worlds affect each other**: explosions break blocks, Minecraft mobs get hit by GMod weapons, GMod NPCs walk on the terrain (generated navmesh), redstone, doors and levers work.
+- **Shared health**: consistent damage between the two games, death and respawn in GMod, creative mode makes you invisible and invulnerable to NPCs.
+- **Shared lighting**: GMod objects take Minecraft's light (day, night, torches), and GMod lamps, fire and flashlight light up Minecraft.
+- **GMod vehicles**: Minecraft follows the vehicle, camera included.
+- **GMod body mode**: weapons that drive the whole body (Metal Gear Solid V: crawling, climbing, diving, over-the-shoulder camera) make the GMod player walk, and Minecraft follows it with smooth interpolation.
+- **Workshop compatibility**: for addons, the Minecraft terrain is "the world" (traces, impacts, portals, decals).
+- **Third-person view** (F5): the actual GMod player model is drawn, animated from the Minecraft player's movement.
 
-## Comment ça marche
+## How it works
 
 ```
-┌──────────────────────────┐   mémoire partagée « Local\GarryCraftLink1 »   ┌──────────────────────────┐
-│ Minecraft 26.3 + Fabric  │ ── pose caméra, touches, terrain, mobs, ──────▶ │ Garry's Mod              │
-│ (mod Java, mixins)       │    lumière, événements, vie                     │ (addon Lua + module C++) │
-│                          │ ◀── objets, véhicules, explosions, lumières ── │                          │
+┌──────────────────────────┐   shared memory "Local\GarryCraftLink1"         ┌──────────────────────────┐
+│ Minecraft 26.3 + Fabric  │ ── camera pose, keys, terrain, mobs, ─────────▶ │ Garry's Mod              │
+│ (Java mod, mixins)       │    light, events, health                        │ (Lua addon + C++ module) │
+│                          │ ◀── props, vehicles, explosions, lights ─────── │                          │
 │                          │                                                 │                          │
-│ image + profondeur ──────┼── mémoire partagée « Local\GarryCraftFrame3 » ─▶│ compositeur ReShade      │
-└──────────────────────────┘                                                 │ (add-on D3D9, C++)       │
+│ image + depth ───────────┼── shared memory "Local\GarryCraftFrame3" ──────▶│ ReShade compositor       │
+└──────────────────────────┘                                                 │ (D3D9 add-on, C++)       │
                                                                              └──────────────────────────┘
 ```
 
-1. **Le mod Minecraft** (`minecraft/`) publie à chaque image la pose de la caméra, les touches, les blocs autour du joueur, les mobs, la lumière et les événements. Il copie aussi l'image et la profondeur de Minecraft.
-2. **Le module GMod** (`gmodmodule/`) donne à l'addon Lua l'accès à la mémoire partagée.
-3. **L'addon GMod** (`gmod/garrycraft/`) place la caméra de GMod exactement sur celle de Minecraft, construit le terrain physique, synchronise armes, vie, lumière, mobs, véhicules, et efface le fond de GMod avec une couleur clé.
-4. **Le compositeur** (`compositor/`, add-on ReShade pour Direct3D 9) remplace cette couleur clé par l'image de Minecraft et écrit sa profondeur dans le tampon de profondeur de GMod.
-5. **La fenêtre de GMod** est posée pile sur celle de Minecraft ; Minecraft garde le clavier et la souris.
+1. **The Minecraft mod** (`minecraft/`) publishes every frame the camera pose, the keys, the blocks around the player, the mobs, the lighting and game events. It also copies Minecraft's color image and depth.
+2. **The GMod module** (`gmodmodule/`) gives the Lua addon access to the shared memory.
+3. **The GMod addon** (`gmod/garrycraft/`) puts GMod's camera exactly on Minecraft's, builds the physical terrain, syncs weapons, health, light, mobs and vehicles, and clears GMod's background with a key color.
+4. **The compositor** (`compositor/`, a ReShade add-on for Direct3D 9) replaces that key color with the Minecraft image and writes Minecraft's depth into GMod's depth buffer.
+5. **The GMod window** sits exactly on top of the Minecraft window; Minecraft keeps the keyboard and mouse.
 
-L'historique détaillé de chaque étape de développement est dans [docs/HISTORIQUE.md](docs/HISTORIQUE.md).
+The full step-by-step development log (in French) is in [docs/DEVELOPMENT-LOG.fr.md](docs/DEVELOPMENT-LOG.fr.md).
 
-## Prérequis
+## Requirements
 
-| Élément | Version |
+| Item | Version |
 |---|---|
-| Windows | 10 ou 11, 64 bits |
-| Minecraft Java Edition | 26.3 (compte Microsoft) |
-| Garry's Mod | Steam, branche 64 bits (x86-64) obligatoire |
-| Connexion Internet | pour la première installation (Java, Prism Launcher, ReShade, Minecraft) |
+| Windows | 10 or 11, 64-bit |
+| Minecraft: Java Edition | 26.3 (Microsoft account) |
+| Garry's Mod | Steam, 64-bit (x86-64) branch required |
+| Internet connection | for the first install (Java, Prism Launcher, ReShade, Minecraft) |
 
-Java 25, Prism Launcher et ReShade sont téléchargés automatiquement par l'installeur (versions et empreintes SHA-256 vérifiées), dans `%LOCALAPPDATA%\GarryCraft`. Rien d'autre n'est installé dans Windows.
+Java 25, Prism Launcher and ReShade are downloaded automatically by the installer (pinned versions, SHA-256 checked) into `%LOCALAPPDATA%\GarryCraft`. Nothing else is installed system-wide.
 
 ## Installation
 
-1. Télécharge le projet (bouton **Code → Download ZIP** sur GitHub) et décompresse-le, par exemple dans `Téléchargements\garrycraft`.
-2. Ferme Minecraft, Prism Launcher et Garry's Mod.
-3. Double-clique sur **`Installer GarryCraft.cmd`**. L'installeur :
-   - trouve Garry's Mod (Steam) ;
-   - installe Java 25 et Prism Launcher dans `%LOCALAPPDATA%\GarryCraft` ;
-   - compile le mod Minecraft (quelques minutes la première fois) ;
-   - crée l'instance Minecraft **« GarryCraft »** (Fabric, 1920x1080) ;
-   - installe l'addon, le module et le compositeur dans Garry's Mod.
-4. Dans Prism Launcher, connecte ton compte Microsoft la première fois.
-5. Dans Garry's Mod, **Options → Vidéo** : résolution **1920x1080** (la même que Minecraft), mode **Fenêtré**, anticrénelage **Aucun**.
+1. Download the project (**Code → Download ZIP** on GitHub) and extract it, for example to `Downloads\garrycraft`.
+2. Close Minecraft, Prism Launcher and Garry's Mod.
+3. Double-click **`Installer GarryCraft.cmd`**. The installer:
+   - finds Garry's Mod (Steam);
+   - installs Java 25 and Prism Launcher into `%LOCALAPPDATA%\GarryCraft`;
+   - builds the Minecraft mod (a few minutes the first time);
+   - creates the **"GarryCraft"** Minecraft instance (Fabric, 1920x1080);
+   - installs the addon, the module and the compositor into Garry's Mod.
+4. In Prism Launcher, sign in with your Microsoft account the first time.
+5. In Garry's Mod, **Options → Video**: resolution **1920x1080** (the same as Minecraft), **Windowed** mode, antialiasing **None**.
 
-Après chaque mise à jour du projet, relance simplement `Installer GarryCraft.cmd`.
+After every project update, just run `Installer GarryCraft.cmd` again.
 
-## Lancer le jeu
+## Launching the game
 
-- **`Lancer GarryCraft.cmd`** lance l'instance Minecraft puis Garry's Mod sur `gm_flatgrass`, et crée un raccourci « GarryCraft » sur le Bureau.
-- **`Ouvrir Prism Launcher.cmd`** ouvre Prism Launcher et crée un raccourci sur le Bureau.
-- **`Lancer Minecraft.cmd`** lance seulement l'instance Minecraft.
+- **`Lancer GarryCraft.cmd`** launches the Minecraft instance, then Garry's Mod on `gm_flatgrass`, and creates a "GarryCraft" desktop shortcut.
+- **`Ouvrir Prism Launcher.cmd`** opens Prism Launcher and creates a desktop shortcut.
+- **`Lancer Minecraft.cmd`** launches only the Minecraft instance.
 
-Entre ensuite dans un monde Minecraft et clique dans sa fenêtre : la fenêtre de GMod se pose dessus toute seule.
+Then join a Minecraft world and click inside its window: the GMod window snaps onto it by itself.
 
-## Commandes en jeu
+## In-game controls
 
-| Touche (dans Minecraft) | Action |
+| Key (in Minecraft) | Action |
 |---|---|
-| **X** | Mode armes GMod (marche / arrêt) |
-| **Clic gauche / droit** | Tirer / viser (mode armes) ; clic droit sur une porte, un levier : l'ouvrir |
-| **Molette, 1 à 6** | Choisir une arme GMod |
-| **Q** (maintenir) | Menu de spawn de GMod |
-| **F** | Lampe torche de GMod (mode armes) ; changer d'épaule avec MGSV |
-| **E / V** | « Utiliser » de GMod (véhicules, boutons) quand on vise un objet GMod |
-| **G / H** | Faire tomber un objet GMod / tout nettoyer |
-| **Ctrl** | Courir (en mode armes, il n'y a pas de faim) |
-| **F5** | Vue à la troisième personne avec le personnage GMod |
+| **X** | Toggle GMod weapons mode |
+| **Left / right click** | Shoot / aim (weapons mode); right-click a door or lever to use it |
+| **Mouse wheel, 1 to 6** | Pick a GMod weapon |
+| **Q** (hold) | GMod spawn menu |
+| **F** | GMod flashlight (weapons mode); switch shoulder with MGSV |
+| **E / V** | GMod "use" (vehicles, buttons) when aiming at a GMod object |
+| **G / H** | Drop a GMod prop / clean everything up |
+| **Ctrl** | Sprint (there is no hunger in weapons mode) |
+| **F5** | Third-person view with the GMod player model |
 
-## Structure du dépôt
+## Repository layout
 
 ```
 garrycraft/
-├── Installer GarryCraft.cmd      installation automatique (lance scripts/installer.ps1)
-├── Lancer GarryCraft.cmd         lance Minecraft + Garry's Mod
-├── Lancer Minecraft.cmd          lance seulement Minecraft
-├── Ouvrir Prism Launcher.cmd     ouvre Prism Launcher
-├── Diagnostic GarryCraft.cmd     rassemble les journaux dans un fichier sur le Bureau
-├── minecraft/                    mod Fabric (Java 25, Gradle, mixins)
+├── Installer GarryCraft.cmd      automatic installer (runs scripts/installer.ps1)
+├── Lancer GarryCraft.cmd         launches Minecraft + Garry's Mod
+├── Lancer Minecraft.cmd          launches Minecraft only
+├── Ouvrir Prism Launcher.cmd     opens Prism Launcher
+├── Diagnostic GarryCraft.cmd     gathers logs into a file on the desktop
+├── minecraft/                    Fabric mod (Java 25, Gradle, mixins)
 │   └── src/main/java/dev/garrycraft/
-├── gmod/garrycraft/              addon Garry's Mod (Lua)
+├── gmod/garrycraft/              Garry's Mod addon (Lua)
 │   └── lua/{autorun,entities}/
-├── gmodmodule/                   module Lua binaire de GMod (C++), DLL précompilées incluses
-├── compositor/                   add-on ReShade (C++, Direct3D 9), binaire précompilé inclus
-├── scripts/                      installeur et diagnostic (PowerShell)
-└── docs/HISTORIQUE.md            journal des étapes de développement
+├── gmodmodule/                   GMod binary Lua module (C++), prebuilt DLLs included
+├── compositor/                   ReShade add-on (C++, Direct3D 9), prebuilt binary included
+├── scripts/                      installer and diagnostic (PowerShell)
+└── docs/DEVELOPMENT-LOG.fr.md    development log (French)
 ```
 
-Les binaires Windows précompilés (`compositor/GarryCraft.addon64`, `gmodmodule/gm*_garrycraft_win64.dll`) sont versionnés pour que l'installation ne demande aucun compilateur C++.
+The prebuilt Windows binaries (`compositor/GarryCraft.addon64`, `gmodmodule/gm*_garrycraft_win64.dll`) are committed so that installing does not require a C++ compiler.
 
-## Compiler soi-même
+The launcher scripts, in-game messages and code comments are in French.
 
-**Mod Minecraft** (Windows, Java 25) :
+## Building from source
+
+**Minecraft mod** (Windows, Java 25):
 
 ```bat
 cd minecraft
 gradlew.bat build
 ```
 
-Le mod est produit dans `minecraft\build\libs\`.
+The mod is written to `minecraft\build\libs\`.
 
-**Compositeur et module GMod** (Linux, clang + lld + mingw, sans libc) :
+**Compositor and GMod module** (Linux, clang + lld + MinGW headers, no C runtime):
 
 ```sh
 cd compositor && ./build.sh     # → compositor/build/GarryCraft.addon64
 cd gmodmodule && ./build.sh     # → gmodmodule/build/gm{cl,sv}_garrycraft_win64.dll
 ```
 
-Copie ensuite les fichiers produits à la place des binaires précompilés.
+Then copy the output files over the prebuilt binaries.
 
-## Dépannage
+## Troubleshooting
 
-- **Écran noir dans Minecraft** : la fenêtre de GMod ne couvre pas Minecraft. Vérifie que les deux sont en 1920x1080 et clique dans Minecraft.
-- **Les objets GMod ne se cachent pas derrière les blocs** : le compositeur n'est pas actif. Relance l'installeur avec GMod fermé, puis regarde `GarrysMod\bin\win64\ReShade.log` (lignes `GarryCraft :`).
-- **Un problème à signaler** : lance `Diagnostic GarryCraft.cmd`, qui rassemble les journaux utiles sur le Bureau.
+- **Black screen in Minecraft**: the GMod window does not cover Minecraft. Check that both are 1920x1080 and click inside Minecraft.
+- **GMod objects are not hidden behind blocks**: the compositor is not running. Re-run the installer with GMod closed, then check `GarrysMod\bin\win64\ReShade.log` (lines starting with `GarryCraft :`).
+- **Reporting a problem**: run `Diagnostic GarryCraft.cmd`, which collects the useful logs into a file on your desktop.
 
-Journaux utiles :
+Useful logs:
 
-- Minecraft : `%LOCALAPPDATA%\GarryCraft\prism\instances\GarryCraft\.minecraft\logs\latest.log` (lignes `[GarryCraft]`)
-- Garry's Mod : `garrysmod\console.log` et `garrysmod\data\garrycraft\journal.txt`
-- Compositeur : `GarrysMod\bin\win64\ReShade.log`
+- Minecraft: `%LOCALAPPDATA%\GarryCraft\prism\instances\GarryCraft\.minecraft\logs\latest.log` (lines with `[GarryCraft]`)
+- Garry's Mod: `garrysmod\console.log` and `garrysmod\data\garrycraft\journal.txt`
+- Compositor: `GarrysMod\bin\win64\ReShade.log`
 
-## Limites connues
+## Known limitations
 
-- Windows uniquement (fenêtres Win32, Direct3D 9, mémoire partagée Windows).
-- Les deux fenêtres doivent avoir la même taille (1920x1080 au plus).
-- Les touches lues directement au clavier par certains addons (menus de MGSV, par exemple) ne passent pas, car c'est Minecraft qui a le clavier.
-- À travers un portail GMod, on voit la map de GMod, pas Minecraft.
-- Certains addons du Workshop dépendent de bases ou de contenus à installer à part (TFA Base, contenu Portal…).
+- Windows only (Win32 windows, Direct3D 9, Windows shared memory).
+- Both windows must have the same size (1920x1080 at most).
+- Keys that some addons read directly from the keyboard (for example the MGSV menus) do not reach GMod, because Minecraft has the keyboard focus.
+- Through a GMod portal you see the GMod map, not Minecraft.
+- Some Workshop addons depend on bases or content you have to install separately (TFA Base, Portal content…).
 
 ## Technologies
 
-- **Java 25**, Fabric Loader 0.19.5, Fabric Loom, Mixin, API Foreign Function & Memory (appels Win32 sans JNI)
-- **Lua** (GLua de Garry's Mod)
-- **C++** sans bibliothèque standard, compilé avec clang pour Windows x64 : module Lua de GMod, add-on ReShade 6.x (Direct3D 9, shaders HLSL compilés à l'exécution avec `d3dcompiler_47`)
-- **PowerShell** et scripts `.cmd` pour l'installation
+- **Java 25**, Fabric Loader 0.19.5, Fabric Loom, Mixin, Foreign Function & Memory API (Win32 calls without JNI)
+- **Lua** (Garry's Mod GLua)
+- **C++** without a standard library, built with clang for Windows x64: GMod Lua module, ReShade 6.x add-on (Direct3D 9, HLSL shaders compiled at runtime with `d3dcompiler_47`)
+- **PowerShell** and `.cmd` scripts for installation
 - Prism Launcher, ReShade 6.8.0
 
-## Licence et remerciements
+## License and credits
 
-GarryCraft est distribué sous licence [MIT](LICENSE).
+GarryCraft is released under the [MIT License](LICENSE).
 
-- Inspiré d'[EldenCraft](https://github.com/SocketByte/EldenCraft) (MIT, SocketByte) : mêmes versions de Minecraft, Fabric et Loom.
-- Le wrapper Gradle vient du projet Gradle (Apache 2.0).
-- Minecraft est une marque de Mojang/Microsoft, Garry's Mod de Facepunch Studios. GarryCraft n'est affilié à aucun des deux et ne contient aucun de leurs fichiers.
+- Inspired by [EldenCraft](https://github.com/SocketByte/EldenCraft) (MIT, SocketByte): same Minecraft, Fabric and Loom versions.
+- The Gradle wrapper comes from the Gradle project (Apache 2.0).
+- Minecraft is a trademark of Mojang/Microsoft, Garry's Mod of Facepunch Studios. GarryCraft is not affiliated with either and ships none of their files.

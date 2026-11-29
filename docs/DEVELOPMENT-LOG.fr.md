@@ -1,6 +1,8 @@
-# Historique du développement de GarryCraft
+# GarryCraft development log (French)
 
-Journal des étapes, dans l'ordre où elles ont été construites. Pour l'installation et l'usage, voir le [README](../README.md).
+> This is the original step-by-step development log, written in French while the project was built. For installation and usage in English, see the [README](../README.md).
+
+Journal des étapes, dans l'ordre où elles ont été construites.
 
 ## Étape 1 : la caméra
 
