@@ -148,15 +148,15 @@ Then join a Minecraft world and click inside its window: the GMod window snaps o
 
 | Key (in Minecraft) | Action |
 |---|---|
-| **X** | Toggle GMod weapons mode |
-| **Left / right click** | Shoot / aim (weapons mode); right-click a door or lever to use it |
-| **Mouse wheel, 1 to 6** | Pick a GMod weapon |
-| **Q** (hold) | GMod spawn menu |
-| **F** | GMod flashlight (weapons mode); switch shoulder with MGSV |
-| **E / V** | GMod "use" (vehicles, buttons) when aiming at a GMod object |
-| **G / H** | Drop a GMod prop / clean everything up |
-| **Ctrl** | Sprint (there is no hunger in weapons mode) |
-| **F5** | Third-person view with the GMod player model |
+| <kbd>X</kbd> | Toggle GMod weapons mode |
+| <kbd>Left mouse</kbd> / <kbd>Right mouse</kbd> | Shoot / aim (weapons mode); right-click a door or lever to use it |
+| <kbd>1</kbd> – <kbd>6</kbd> / wheel | Pick a GMod weapon |
+| <kbd>Q</kbd> (hold) | GMod spawn menu |
+| <kbd>F</kbd> | GMod flashlight (weapons mode); switch shoulder with MGSV |
+| <kbd>E</kbd> / <kbd>V</kbd> | GMod "use" (vehicles, buttons) when aiming at a GMod object |
+| <kbd>G</kbd> / <kbd>H</kbd> | Drop a GMod prop / clean everything up |
+| <kbd>Ctrl</kbd> | Sprint (there is no hunger in weapons mode) |
+| <kbd>F5</kbd> | Third-person view with the GMod player model |
 
 ## Repository layout
 
@@ -233,6 +233,7 @@ Useful logs:
 
 GarryCraft is released under the [MIT License](LICENSE).
 
+- Inspired by [minecraft-crossover-bridge](https://github.com/justbustin/minecraft-crossover-bridge) (MIT, justbustin), which runs Minecraft inside other games.
 - Parts of the frame export and the ReShade setup are adapted from [EldenCraft](https://github.com/SocketByte/EldenCraft) (MIT, SocketByte).
 - The Gradle wrapper comes from the Gradle project (Apache 2.0).
 - Minecraft is a trademark of Mojang/Microsoft, Garry's Mod of Facepunch Studios. GarryCraft is not affiliated with either and ships none of their files.
