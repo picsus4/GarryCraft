@@ -10,12 +10,32 @@ The project is inspired by [EldenCraft](https://github.com/SocketByte/EldenCraft
 
 ## Preview
 
-| | |
-|:---:|:---:|
-| ![Third-person body mode with a Workshop addon](docs/media/body-mode.gif) | ![GMod spawn menu and Tool Gun on Minecraft terrain](docs/media/spawn-menu.gif) |
-| Third-person body mode (Workshop addon) | Spawn menu and Tool Gun on Minecraft terrain |
-| ![Physgun holding a Workshop NPC above Minecraft blocks](docs/media/physgun.gif) | ![Night in Minecraft, lit GMod weapon](docs/media/night.gif) |
-| Physgun holding a Workshop NPC | Minecraft night lighting on GMod |
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/media/body-mode.webp" alt="Third-person body mode with a Workshop addon" width="100%">
+      <h3>🎮 Play as your GMod character</h3>
+      <p>Workshop addons that drive the whole player model work as-is: run, roll and aim in third person, with Garry's Mod animations, on Minecraft terrain.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/media/spawn-menu.webp" alt="GMod spawn menu and Tool Gun on Minecraft terrain" width="100%">
+      <h3>🧰 The full spawn menu</h3>
+      <p>Open the Garry's Mod spawn menu from Minecraft and use the Tool Gun, props, NPCs and every installed Workshop addon right in your world.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/media/physgun.webp" alt="Physgun holding a Workshop NPC above Minecraft blocks" width="100%">
+      <h3>🔫 Physgun everything</h3>
+      <p>Grab props, NPCs and Minecraft mobs with the Physgun. Minecraft blocks are solid for GMod physics, so things land, roll and collide for real.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/media/night.webp" alt="Night in Minecraft with a GMod weapon lit by the world" width="100%">
+      <h3>🌙 One shared light</h3>
+      <p>Minecraft's sky, torches and day/night cycle light the GMod models and weapons, so both games look like a single picture.</p>
+    </td>
+  </tr>
+</table>
 
 ## Contents
 
